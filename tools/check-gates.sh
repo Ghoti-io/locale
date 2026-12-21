@@ -1,0 +1,110 @@
+#!/bin/sh
+#
+# SPDX-License-Identifier: LGPL-3.0-only
+# Copyright (C) 2026 Corey Pennycuff
+#
+# Plant a defect where each gate looks and require that gate to fail, saying
+# what it should. Each plant runs on a fresh scratch copy of the repository;
+# the same targets are first run unplanted, so that a failure afterwards is the
+# plant's doing.
+#
+# Usage: tools/check-gates.sh PREFIX=<prefix>   (the arguments go to make)
+
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+fresh() {
+  rm -rf "$work/copy"
+  mkdir "$work/copy"
+  (cd "$root" && tar --exclude=./build --exclude=./third_party \
+    --exclude=./.git -cf - .) | (cd "$work/copy" && tar -xf -)
+  ln -s "$root/third_party" "$work/copy/third_party"
+}
+
+run() {
+  log=$work/log
+  status=0
+  make -C "$work/copy" --no-print-directory -j4 "$@" >"$log" 2>&1 || status=$?
+}
+
+# plant <name> <expected-output> <file> <python-replacement> -- <make args>
+# The replacement is a Python expression over the file's text `s`; a plant
+# that changes nothing is an error, not a pass.
+plant() {
+  name=$1 expected=$2 file=$3 expression=$4
+  shift 4
+  fresh
+  python3 -c '
+import sys
+path, expression = sys.argv[1], sys.argv[2]
+s = open(path, encoding="utf-8").read()
+t = eval(expression)
+if t == s:
+    sys.exit("the plant changed nothing: " + path)
+open(path, "w", encoding="utf-8").write(t)
+' "$work/copy/$file" "$expression"
+  run "$@"
+  if [ "$status" -eq 0 ]; then
+    echo "check-gates: $name: the gate passed with the defect in place" >&2
+    exit 1
+  fi
+  if ! grep -q -- "$expected" "$work/log"; then
+    echo "check-gates: $name: failed, but not for the planted reason:" >&2
+    tail -20 "$work/log" >&2
+    exit 1
+  fi
+  echo "check-gates: $name: fails"
+  planted=$((planted + 1))
+}
+
+planted=0
+fresh
+run "$@" test
+if [ "$status" -ne 0 ]; then
+  echo "check-gates: make test fails with nothing planted" >&2
+  tail -20 "$work/log" >&2
+  exit 1
+fi
+echo "check-gates: unplanted: passes"
+
+plant "edited table" "not what the generator emits" \
+  src/data/gen/numbers_data.c 's + "\n"' "$@" check-cldr-tables
+plant "wrong Unicode pin" "UNICODE_VERSION\|UCA\|Unicode" \
+  tools/cldr/UNICODE_VERSION '"16.0.0\n"' "$@" check-cldr-tables
+plant "wrong download digest" "digest\|sha512\|SHA-512" \
+  tools/cldr/MANIFEST 's.replace("\tsha512\t", "\tsha512\t0", 1)' \
+  "$@" check-cldr-tables
+plant "unprefixed export" "missing the ghotiio_locale" \
+  src/locale.c 's + "\nGLOC_API int planted_export(void);\nGLOC_API int planted_export(void) { return 1; }\n"' \
+  "$@" check-symbols
+plant "forbidden include" "check-edges" \
+  examples/version.c 's.replace("#include <stdio.h>", "#include <ghoti.io/unicode/unicode.h>\n#include <stdio.h>")' \
+  "$@" check-edges
+plant "rule without a stamp" "check-stamps" \
+  Makefile 's + "\n$(OBJ_DIR)/planted.o: src/locale.c\n\t$(CC) $(CFLAGS) -c $< -o $@\n"' \
+  "$@" check-stamps
+plant "search that misses" "FAILED\|Aborted" \
+  src/data/tables.c 's.replace("size_t high = t->count;", "size_t high = t->count - 1;")' \
+  "$@" test TEST_GATES=
+plant "changed value" "FAILED" \
+  src/data/gen/lists_data.c 's.replace("gloc_data_list_separator = {POOL + 32, 2}", "gloc_data_list_separator = {POOL + 32, 1}")' \
+  "$@" test TEST_GATES=
+
+# The oracle's comparison needs no container to be shown to fail: a difference
+# it has no reason for, and a reason that nothing needs.
+printf 'likely.en\ten_Latn_US\n' >"$work/ours"
+printf 'likely.en\ten_Latn_GB\n' >"$work/theirs"
+for other in theirs ours; do
+  if python3 "$root/tools/oracle/compare.py" "$work/ours" "$work/$other" \
+      >"$work/log"; then
+    echo "check-gates: oracle comparison passed against $other" >&2
+    exit 1
+  fi
+done
+grep -q "1 unexplained\|stale" "$work/log"
+echo "check-gates: oracle comparison: fails"
+
+echo "check-gates: $((planted + 1)) gates seen to fail"

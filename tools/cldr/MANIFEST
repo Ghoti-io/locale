@@ -1,0 +1,12 @@
+# What tools/cldr/fetch.sh downloads, and the digest each must have.
+#
+# name<TAB>digest algorithm<TAB>digest<TAB>URL
+#
+# The CLDR data zip has the SHA-512 that hashes/SHASUM512.txt beside the
+# release publishes for core.zip, which is the same file, byte for byte. That
+# list's line for cldr-common-48.2.zip is wrong: it holds the digest of
+# cldr-code.jar. The tzdb version
+# file is CLDR's own record of the time zone database release it was built
+# with; the release's XML does not state it.
+cldr-common-48.2.zip	sha512	de8660f5371e0fcfd03a42e3b4fc4c686ec6cd602b402f1e3d227844005a54eb7952873894443523837d5828c42874a1a267a19f91ded207a2d166144791fa62	https://unicode.org/Public/cldr/48.2/cldr-common-48.2.zip
+tzdb-version	sha256	7e364905f7ffd4cb7312daeb9ddbd640ccd21c707a35b193e9d90f0673b04997	https://raw.githubusercontent.com/unicode-org/cldr/release-48-2/tools/cldr-code/src/main/resources/org/unicode/cldr/util/data/tzdb/version

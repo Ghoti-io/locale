@@ -1,0 +1,7 @@
+Name: Ghoti.io Locale(BRANCH)
+Description: CLDR locale data for the Ghoti.io libraries, compiled in, at one pinned release
+Version: (VERSION)
+URL: https://github.com/Ghoti-io/locale
+Libs: -L(PC_LIB_DIR) -l(SUITE)-(PROJECT)(BRANCH)
+CFlags: -I(PC_INCLUDE_DIR)
+Requires: (REQUIRES)

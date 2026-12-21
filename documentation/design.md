@@ -1,0 +1,274 @@
+# Design of Ghoti.io Locale
+
+This library holds the Unicode Common Locale Data Repository (CLDR) for the
+Ghoti.io libraries, and the services that are nothing but data lookup. Its
+first consumer is the suite's ECMAScript engine, for the locale-sensitive
+methods of the language and later for ECMA-402 (`Intl`).
+
+This document describes what is built and plans everything that is not, so that
+a later part is never designed around an earlier one's shortcut. The governing
+specifications are UTS 35 (LDML), UTS 10 (collation), UAX 29 (segmentation)
+and ECMA-402.
+
+## 1. What belongs here
+
+**Every byte of CLDR-derived data lives in this library; every algorithm lives
+in the library of its domain** and takes the data as arguments.
+
+| Library | Owns |
+| --- | --- |
+| `unicode` | Collation over a table it is given; segmentation; case mapping; normalization |
+| `math` | Decimal rounding; a number pattern applier over a pattern and symbols it is given |
+| `chron` | Calendars; a date pattern formatter over names it is given; the time zone database |
+| `locale` | The data for all of the above; locale identifiers and negotiation; plural rules; list, relative-time, duration, unit and currency patterns; display names; skeleton matching; zone names. It composes the others into complete services |
+
+Splitting the data would put one locale's inheritance chain, which always ends
+at root, under two pins. Keeping the algorithms where they are keeps those
+libraries usable without locale data.
+
+An edge to `unicode`, `math` or `chron` is added by the commit that first calls
+it. Today the only dependency is `cutil`.
+
+## 2. The parts, and their state
+
+| Part | What | State |
+| --- | --- | --- |
+| LO-1 | The library, the pinned release, the generator, root and the core tables compiled in, the version query | Built (section 3) |
+| LO-2 | Packs, their validator and fuzzer, data sets, loading, embedding, subsets, size reports | Planned (section 6); `make size-report` is the only piece |
+| LO-3 | Locale identifiers: parsing, canonicalization, extensions, likely subtags, matching | Planned; its data is built |
+| LO-4 | Locale information and the enumerations of `Intl.supportedValuesOf` | Planned; week, hour-cycle, calendar, direction and currency data are built |
+| LO-5 | Collation tables and service | Planned (section 7.2) |
+| LO-6 | Number formatting service | Root symbols, patterns, numbering systems and grouping built; compact forms, currencies, units, ranges and every locale planned (section 7.1) |
+| LO-7 | Plural rules and ranges | Planned; the rules are carried as text |
+| LO-8 | Date and time formatting service | Root Gregorian names and patterns built; other calendars, zone names, skeleton matching and every locale planned (section 7.3) |
+| LO-9 | List patterns | Root patterns built; joining, as typed parts, and every locale planned |
+| LO-10 | Relative-time data and formatting | Planned |
+| LO-11 | Duration formatting data | Planned |
+| LO-12 | Display names | Planned |
+| LO-13 | Segmentation tailorings, sentence suppressions, dictionary segmenter | Planned. The dictionaries' word lists are third-party data whose source needs a decision first; the segmenter is written from UAX 29 and published descriptions, from no other implementation's source |
+| LO-14 | The calling contract of every service | Planned (section 8); today's accessors already meet its rules for text, state and environment |
+| LO-15 | The system's preferred locale, as an explicit call | Planned, on Linux and Windows first |
+
+## 3. What is built
+
+### 3.1 The pin
+
+`tools/cldr/CLDR_RELEASE` names the release, `UNICODE_VERSION` the Unicode
+version its data declares, `TZDATA_RELEASE` the time zone database CLDR was
+built with, and `MANIFEST` the digest of every file fetched.
+`tools/cldr/fetch.sh` downloads them into `third_party/`, which is not
+committed. The CLDR data zip is checked against the SHA-512 the Unicode
+Consortium publishes for `core.zip`, the same bytes; the published line under
+the name `cldr-common-48.2.zip` is that of a different file.
+
+**The Unicode version is read from the root collation files**, the data that
+depends on it. CLDR 48's `ldmlSupplemental.dtd` still declares 16.0.0 in a
+fixed attribute beside collation data built from UCA 17.0.0, so the DTD is not
+believed.
+
+**The time zone release** is stated by no data file of the release; CLDR
+records it in its source tree (`tools/cldr-code/.../data/tzdb/version` at the
+release tag), which is fetched and pinned like the data.
+
+Moving the pin is one change: the pins, the regenerated tables, and a re-run of
+the ICU comparison. It moves with the suite's Unicode version, never ahead of
+or behind it.
+
+### 3.2 The generator
+
+`tools/cldr/gen_tables.py` reads the release zip and writes `src/data/gen/`.
+The output is committed, so a build needs neither the network nor Python.
+
+- Two runs give identical bytes; `make check-cldr-tables` runs it twice with
+  different hash seeds and compares both with the committed files.
+- LDML `alias` elements in `root.xml` are followed, so an aliased width or
+  numbering system holds what its target holds.
+- An element the generator expects and does not find stops it. No table is
+  emitted with a value silently missing.
+- `root.xml` alternates (`alt="..."`) are not taken; the plain form is.
+
+### 3.3 Data shapes
+
+Text is UTF-16 (`GLOC_String`: code units and a length, with a terminator
+beyond the length), because the first consumer formats in UTF-16. Every string
+is well-formed. Patterns are LDML patterns, unchanged. Table keys and values
+are ASCII.
+
+Data is static and constant. No accessor allocates, locks, reads the
+environment or the C locale, or touches a file, so any number of threads may
+read at once.
+
+"No such thing" is NULL, false or 0. `gloc_root_number_data` answers NULL both
+for an unknown identifier and for an algorithmic numbering system, which has
+no digits to format with; `gloc_numbering_system_find` tells them apart.
+
+The core tables are given as keys and values, as CLDR states them, under one
+lookup. That is complete data with no interpretation. LO-3, LO-4 and LO-7 put
+typed calls over it, and change its representation in place where evaluating
+it needs that (plural rules become a compiled program).
+
+### 3.4 Root values chosen from more than one candidate
+
+- **Default date and time patterns.** ECMA-402's result for `und` with default
+  options is found by matching numeric year, month and day, and hour, minute
+  and second, against root's available formats, not root's medium style. The
+  hour cycle is that of `und`'s region, and UTS 35 gives a locale with no
+  region the one Add Likely Subtags produces, `US`: 12-hour, as ICU does for
+  root. Both skeletons (`yMd`, `hms`) are in root's formats exactly, and they
+  are joined with the short date-time format because the month is numeric:
+  `y-MM-dd h:mm:ss a`. Root's own time styles are 24-hour and are kept as
+  they are. The generator stops if a release loses either skeleton, since
+  that needs a skeleton matcher.
+- **List separator.** `gloc_root_list_separator` is what CLDR's root list
+  pattern holds between its fields, `", "`. ECMA-262 leaves the separator of
+  `Array.prototype.toLocaleString` to the implementation; browsers use `","`
+  in every locale they resolve. The data here is CLDR's. Which of the two a
+  host joins with is the host's decision.
+- **`und` is not a locale an ICU-based engine supports.** V8 given `und`
+  resolves to its own default locale, so its answers are no reference for root.
+  ICU's C API opened on the root bundle is (section 4).
+
+## 4. Testing
+
+- Unit tests hold values written from the CLDR files, so that a generator
+  reading the wrong attribute cannot agree with itself, and check the shape of
+  every table: sorted, unique keys, every key found.
+- `make check-oracle-icu` compares the compiled-in data with ICU 78.3, which
+  carries CLDR 48.0: number symbols and patterns, numbering system digits,
+  list joining, date names and patterns, likely subtags, week data, currency
+  digits, plural categories and metazones. Every difference is either fixed or
+  named in `tools/oracle/compare.py` with its reason.
+- `tests/fuzz/fuzz_lookup.cpp` drives every lookup with arbitrary keys and
+  holds each to a linear scan. A unit test replays its corpus.
+- `make check-gates` plants a defect where each gate looks and requires the
+  gate to fail.
+
+As each later part arrives it brings its own reference: CLDR's canonicalization
+and likely-subtags test files (LO-3), the collation conformance files under
+`common/uca/` (LO-5), the plural samples (LO-7), and CLDR's date-time test data
+(LO-8), with ICU differentials per locale.
+
+## 5. Size
+
+Only root and the core tables are compiled in. `make size-report` prints what
+they cost. Budgets are set from measurements once packs exist, and a gate then
+holds each published figure.
+
+## 6. Packs and data sets (LO-2)
+
+Every other locale reaches a program as a **pack**: one contiguous,
+little-endian, position-independent byte range, read in place.
+
+- A header: magic, container kind, format version, producer, CLDR release,
+  Unicode version, time zone release, content hash.
+- A directory of (locale, category) sections with offset, length and hash, and
+  the list of locales the pack is complete for.
+- Sections holding a locale's differences from its parent, strings pooled.
+- Categories a host may leave out: `collation`, `collation-han`, `numbers`,
+  `currencies`, `units`, `dates`, `zones`, `lists`, `relative`, `names`,
+  `segmentation`, `dictionaries`; `core` is compiled in.
+- Patterns are stored parsed, plural rules as a small program, collation
+  tailorings as tables. No rule parser runs at run time.
+
+A pack is untrusted input: every bound, offset, hash, string and parent link
+is validated before a section is readable, limits are checked first, and the
+validator has a fuzzer. A reader answers *corrupt* only for bytes that break
+the format they claim, and *unsupported*, naming what it met, for a
+well-formed pack it cannot use.
+
+A **data set** is built by the host from the compiled-in packs plus any it
+adds, then sealed: immutable, atomically reference-counted, shared between
+threads without a lock. It holds views into bytes the host keeps alive. Adding
+a pack of another release or Unicode version is refused, as is one locale's
+section present twice with different content. A locale is available to a
+service only when the set holds every category that service needs; nothing
+falls back silently to root.
+
+Packs come from three places: files installed beside the library (loaded by an
+explicit call with a directory), bytes the host supplies, and an embed option
+of the build. The library never searches for them.
+
+When data sets arrive, the `gloc_root_*` accessors are replaced, before the
+first release, by lookups on a data set and a locale; the compiled-in set
+answers for root as they do now.
+
+## 7. Contracts this library proposes to the algorithm libraries
+
+None of these interfaces exists yet. Each is owned and designed by its library;
+this is what the data here needs of it. The data types are not shared: each
+library declares its own, and this library fills them.
+
+### 7.1 `math`: a number pattern applier
+
+Takes a description and a rounded value, and writes typed parts.
+
+- **This library parses CLDR patterns**, into the applier's list of tokens
+  (literal, number, sign, percent, currency, unit, compact, exponent): the
+  applier needs no pattern syntax. It also chooses among patterns (negative,
+  sign display, currency spacing next to the digits, NaN and infinity).
+- The description: the two token lists; the symbol strings; ten digit code
+  points, which may be outside the BMP; primary and secondary grouping sizes
+  and the minimum grouping digits. A pattern that has no grouping, such as
+  root's `#E0`, means none, whatever the decimal pattern's sizes are.
+- The value: digits and a power of ten, already rounded.
+- The output: ECMA-402's parts, resumably, so that no second formatter is
+  needed for `formatToParts`.
+- **Text.** The data here is UTF-16 and so is the first consumer. An applier
+  over UTF-8 is usable, since every string here is well-formed and the longest
+  CLDR symbol is under 64 bytes, but it costs a conversion each way and part
+  offsets have to be counted again; taking and giving UTF-16 is preferred.
+- CLDR also has scientific patterns with a signed exponent of a minimum width
+  (`E+000`, in one variant locale of 48.2) and a superscript form of the
+  exponent. ECMA-402 uses neither.
+
+`GLOC_NumberData` carries every input named here. Root formatting is this call
+with root data.
+
+### 7.2 `unicode`: collation over a table
+
+The collator takes its table and its attributes (strength, alternate handling,
+case level, case first, numeric, reordering, backward secondary,
+normalization) as arguments; a tailored table layers on the root one. It
+compares UTF-16, with a stated order for lone surrogates, in bounded work per
+call.
+
+**The table format is the reader's, so `unicode` specifies it** and this
+library's generator writes it: a position-independent, versioned,
+little-endian range holding the UCA version, the code point, contraction and
+expansion mappings to collation elements, the implicit weight ranges, the
+reorder groups and max-variable. The source is CLDR's root collation
+(`allkeys_CLDR.txt`, with `FractionalUCA.txt` for reorder groups), and the
+conformance files are `common/uca/CollationTest_CLDR_*.txt`. The root table is
+not generated until that format exists.
+
+### 7.3 `chron`: a date pattern formatter
+
+Takes the LDML pattern, a names provider and ten digit code points, and writes
+typed parts in UTF-16. The provider is asked for a name by field (month,
+weekday, quarter, day period, era, zone form), context (format or
+stand-alone), width and index, and answers with a borrowed UTF-16 slice or
+nothing. `GLOC_DateData` answers every such question for root and Gregorian,
+with weekdays Sunday first. `chron`'s current provider answers in UTF-8 and has
+no context argument; both change with the formatter's extension.
+
+## 8. The calling contract of services (LO-14)
+
+Every service, once built:
+
+- takes and gives UTF-16 code units, with a stated result for a lone surrogate;
+- resolves options and locale to a position-independent record of bounded
+  size, and is otherwise stateless;
+- takes scratch memory from an allocator the caller passes;
+- chunks or resumes work that grows with the input, with its state in caller
+  memory;
+- has no global mutable state, and reads neither the environment nor the C
+  locale.
+
+`GLOC_Result` and `gloc_allocator_default` are here for those calls.
+
+## 9. The system locale (LO-15)
+
+A single explicit call that answers the system's preferred locale as a
+language tag: from `LC_ALL`, `LC_MESSAGES` and `LANG` on Linux, and from the
+user default locale on Windows. It is the one place the library reads the
+environment, and nothing else in the library calls it.
