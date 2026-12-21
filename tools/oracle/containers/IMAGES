@@ -1,4 +1,4 @@
-# The oracle images: <name> <image-ref> <what it answers>
+# The oracle images, tab-separated: <name> <image-ref> <version> <what it answers>
 #
 # Built from containers/<name>/Dockerfile when the tag is absent. The pin is
 # what the Dockerfile reads: the base by digest and the tarball by SHA-512.
