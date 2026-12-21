@@ -2,4 +2,4 @@
 #
 # Built from containers/<name>/Dockerfile when the tag is absent. The pin is
 # what the Dockerfile reads: the base by digest and the tarball by SHA-512.
-icu	localhost/ghoti-locale-oracle-icu:78.3	ICU 78.3 (CLDR 48.0, Unicode 17.0): the root locale and the locale-independent tables
+icu	localhost/ghoti-locale-oracle-icu:78.3	ICU 78.3	CLDR 48.0, Unicode 17.0: the root locale and the locale-independent tables
