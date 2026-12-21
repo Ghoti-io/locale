@@ -36,6 +36,8 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
+import gen_collation
+
 PACK_FORMAT = 0
 
 LICENSE = """\
@@ -91,11 +93,12 @@ class Cldr:
         self.tzdata = read_pin(pins, "TZDATA_RELEASE")
         data = os.path.join(root, "third_party", "cldr", self.release)
         blobs = {}
+        urls = {}
         with open(os.path.join(pins, "MANIFEST"), encoding="utf-8") as f:
             for line in f:
                 if line.startswith("#") or not line.strip():
                     continue
-                name, algo, digest, _url = line.rstrip("\n").split("\t")
+                name, algo, digest, urls[name] = line.rstrip("\n").split("\t")
                 path = os.path.join(data, name)
                 if not os.path.isfile(path):
                     raise GenError(
@@ -107,6 +110,11 @@ class Cldr:
                 blobs[name] = body
         self.zip = zipfile.ZipFile(io.BytesIO(
             blobs["cldr-common-%s.zip" % self.release]))
+        # UnicodeData.txt names no version of its own; its address does.
+        if "/%s/" % self.unicode_version not in urls["UnicodeData.txt"]:
+            raise GenError("UnicodeData.txt is not of Unicode %s"
+                           % self.unicode_version)
+        self.unicode_data = blobs["UnicodeData.txt"].decode("ascii")
         declared_tz = blobs["tzdb-version"].decode("ascii").strip()
         if declared_tz != self.tzdata:
             raise GenError("CLDR was built with tzdata %s; TZDATA_RELEASE "
@@ -829,6 +837,23 @@ def gen_versions(cldr):
     return out
 
 
+def gen_collation_table(cldr):
+    data = gen_collation.root_table(
+        cldr.text("common/uca/FractionalUCA.txt"),
+        cldr.text("common/properties/scriptMetadata.txt"),
+        cldr.unicode_data, cldr.unicode_version)
+    out = header(cldr.release, ['<ghoti.io/locale/collation.h>'])
+    # Bytes, because the format is little-endian wherever it is read.
+    out += "static const uint8_t TABLE[%d] = {\n" % len(data)
+    for at in range(0, len(data), 24):
+        out += ",".join(map(str, data[at:at + 24])) + ",\n"
+    out += "};\n\nstatic const GLOC_CollationData ROOT = " \
+        "{TABLE, sizeof(TABLE)};\n\n"
+    out += "const GLOC_CollationData * gloc_root_collation(void) {\n" \
+        "  return &ROOT;\n}\n"
+    return out
+
+
 def preferred_hour(tables):
     """The hour cycle of und. UTS 35 takes a locale with no region to the one
     Add Likely Subtags gives it, and 001 only when that region has no data."""
@@ -856,6 +881,7 @@ def main(argv):
         "lists_data.c": gen_lists(cldr, root),
         "dates_data.c": gen_dates(cldr, root, hour),
         "tables_data.c": gen_tables(cldr, tables),
+        "collation_data.c": gen_collation_table(cldr),
     }
     os.makedirs(args.out, exist_ok=True)
     for name, text in outputs.items():
@@ -868,6 +894,6 @@ def main(argv):
 if __name__ == "__main__":
     try:
         sys.exit(main(sys.argv[1:]))
-    except GenError as why:
+    except (GenError, gen_collation.CollationError) as why:
         sys.stderr.write("gen_tables.py: %s\n" % why)
         sys.exit(1)

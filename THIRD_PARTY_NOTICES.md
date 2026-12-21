@@ -13,6 +13,11 @@ Consortium's release directory and checked against the digest in
 `tools/cldr/MANIFEST`. The tables hold CLDR's data, re-encoded; the accessors
 that read them are this library's own.
 
+One table, `collation_data.c`, also depends on the Unicode Character Database:
+its generator reads **UnicodeData.txt** of Unicode 17.0.0, fetched and checked
+the same way, for which characters have a canonical decomposition. The terms are
+the same license.
+
 Terms: the Unicode License V3, which follows as CLDR 48.2 ships it. The notice
 travels with the library in this file.
 

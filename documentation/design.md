@@ -27,7 +27,9 @@ at root, under two pins. Keeping the algorithms where they are keeps those
 libraries usable without locale data.
 
 An edge to `unicode`, `math` or `chron` is added by the commit that first calls
-it. Today the only dependency is `cutil`.
+it. Today the only dependency is `cutil`: the root collation table is bytes for
+`unicode`'s collator, and the caller hands them over. The tests link `unicode` to
+read it, which is `TEST_DEPS` in the Makefile and not an edge of the library.
 
 ## 2. The parts, and their state
 
@@ -37,7 +39,7 @@ it. Today the only dependency is `cutil`.
 | LO-2 | Packs, their validator and fuzzer, data sets, loading, embedding, subsets, size reports | Planned (section 6); `make size-report` is the only piece |
 | LO-3 | Locale identifiers: parsing, canonicalization, extensions, likely subtags, matching | Planned; its data is built |
 | LO-4 | Locale information and the enumerations of `Intl.supportedValuesOf` | Planned; week, hour-cycle, calendar, direction and currency data are built |
-| LO-5 | Collation tables and service | Planned (section 7.2) |
+| LO-5 | Collation tables and service | The root table is built (section 3.5); the tailorings and the service are planned (section 7.2) |
 | LO-6 | Number formatting service | Root symbols, patterns, numbering systems and grouping built; compact forms, currencies, units, ranges and every locale planned (section 7.1) |
 | LO-7 | Plural rules and ranges | Planned; the rules are carried as text |
 | LO-8 | Date and time formatting service | Root Gregorian names and patterns built; other calendars, zone names, skeleton matching and every locale planned (section 7.3) |
@@ -128,6 +130,47 @@ it needs that (plural rules become a compiled program).
   resolves to its own default locale, so its answers are no reference for root.
   ICU's C API opened on the root bundle is (section 4).
 
+### 3.5 The root collation table
+
+`gloc_root_collation` answers CLDR's root collation in the table format that
+`unicode` specifies (`documentation/collation-table.md` there) and its
+`guni_collation_table_open` reads in place. `tools/cldr/gen_collation.py` writes
+it; `gen_tables.py` runs that and emits the bytes as an array of `uint8_t`,
+because the format is little-endian on every machine.
+
+- **The source is `FractionalUCA.txt`**, which holds everything the table needs
+  that `allkeys_CLDR.txt` does not: the boundaries between reorderable groups,
+  the lead weight of numbers, case bits, the prefix rules of the Catalan middle
+  dot, and the order of Han characters. The conformance files, which are made
+  from `allkeys_CLDR.txt`, check the one against the other.
+- **Weights are integers with gaps.** Fractions mean only an order, so each
+  level's distinct weights are sorted and spaced out. A tailoring puts its
+  characters in the gaps and leaves the root as it is. The gaps were sized by
+  CLDR 48.2's own tailorings: at most 103 secondary and 43 tertiary weights in
+  one place, and, outside Han, 1,170 primaries (the emoji order), where 4,096
+  values separate two of the root's.
+- **Tailored Han characters have a range of their own**, 2^28 wide, at the
+  start of the Hani group: what CLDR's rules call `[last regular]`. The longest
+  order there has 102,090 characters (Chinese by strokes). They are reordered
+  with the script, as they have to be.
+- **Han characters are in radical-stroke order**, from the `[radical]` lines.
+  UTS #10's implicit weights are the other order the root may have, and would
+  save about 0.4 MB. CLDR's data and ICU have the first, and a Chinese or
+  Japanese tailoring falls back on it for characters it does not name.
+- **A character with no weight sorts by code point**, after every script, and
+  so does an unpaired surrogate.
+- **The scripts' codes** come from `scriptMetadata.txt`, by the sample
+  character that names each boundary. Hrkt, Hira and Kana are one group, as are
+  Hani, Hans and Hant.
+- Mappings of characters that decompose are left out, since text is decomposed
+  before it is looked up. Which those are is read from `UnicodeData.txt`, which
+  is pinned with the release and is of the Unicode version it declares.
+- **The identity** in the header is from the SHA-256 of the contents, so that a
+  tailoring made over one root cannot be opened over another.
+
+The table is 704,708 bytes. Opening it checks every one, which took 0.32 ms on
+an x86-64 machine: a caller opens it once and keeps the result.
+
 ## 4. Testing
 
 - Unit tests hold values written from the CLDR files, so that a generator
@@ -138,14 +181,22 @@ it needs that (plural rules become a compiled program).
   list joining, date names and patterns, likely subtags, week data, currency
   digits, plural categories and metazones. Every difference is either fixed or
   named in `tools/oracle/compare.py` with its reason.
+- The root collation table passes CLDR's `CollationTest_CLDR_NON_IGNORABLE` and
+  `CollationTest_CLDR_SHIFTED` (206,298 and 227,809 strings) in every
+  `make test`. They are read from the fetched release.
+- `make check-oracle-icu` also compares the order of strings with ICU's: every
+  assigned character with the next one at three strengths, and 300,000 pairs of
+  strings under random settings and reorderings, 799,290 pairs in all. ICU
+  answers from its sort keys and from `ucol_strcoll`, which disagree with each
+  other in 138 of them; the library has to agree with one. It does in all but
+  8, which are one choice that UTS #35 leaves open (U+FFFE at the fourth level).
 - `tests/fuzz/fuzz_lookup.cpp` drives every lookup with arbitrary keys and
   holds each to a linear scan. A unit test replays its corpus.
 - `make check-gates` plants a defect where each gate looks and requires the
   gate to fail.
 
 As each later part arrives it brings its own reference: CLDR's canonicalization
-and likely-subtags test files (LO-3), the collation conformance files under
-`common/uca/` (LO-5), the plural samples (LO-7), and CLDR's date-time test data
+and likely-subtags test files (LO-3), the plural samples (LO-7), and CLDR's date-time test data
 (LO-8), with ICU differentials per locale.
 
 ## 5. Size
@@ -194,8 +245,8 @@ answers for root as they do now.
 
 ## 7. Contracts this library proposes to the algorithm libraries
 
-None of these interfaces exists yet. Each is owned and designed by its library;
-this is what the data here needs of it. The data types are not shared: each
+Only the collator (section 7.2) exists yet. Each interface is owned and designed
+by its library; this is what the data here needs of it. The data types are not shared: each
 library declares its own, and this library fills them.
 
 ### 7.1 `math`: a number pattern applier
@@ -226,20 +277,22 @@ with root data.
 
 ### 7.2 `unicode`: collation over a table
 
-The collator takes its table and its attributes (strength, alternate handling,
-case level, case first, numeric, reordering, backward secondary,
-normalization) as arguments; a tailored table layers on the root one. It
-compares UTF-16, with a stated order for lone surrogates, in bounded work per
-call.
+Built: `<ghoti.io/unicode/collation.h>`. The collator takes its table and its
+attributes as arguments, compares UTF-16 or UTF-8 in bounded work per call, and
+specifies the table format. Normalization is not an attribute: text is always
+compared as if it were normalized, which is what UTS #10 defines.
 
-**The table format is the reader's, so `unicode` specifies it** and this
-library's generator writes it: a position-independent, versioned,
-little-endian range holding the UCA version, the code point, contraction and
-expansion mappings to collation elements, the implicit weight ranges, the
-reorder groups and max-variable. The source is CLDR's root collation
-(`allkeys_CLDR.txt`, with `FractionalUCA.txt` for reorder groups), and the
-conformance files are `common/uca/CollationTest_CLDR_*.txt`. The root table is
-not generated until that format exists.
+What remains of LO-5 is here:
+
+- **Tailorings**, compiled from CLDR's rules by a generator that runs over the
+  root's weights, one table for each locale and collation type, in packs. The
+  format holds all that CLDR's rules use: `<<<<`, contractions, expansions,
+  prefixes, `[before]`, `[suppressContractions]` (a context list that leaves out
+  the base's), settings, and `[reorder]`. `[import]` is the generator's to
+  resolve. A tailoring names the root it was made over by identity, so a pack of
+  another release is refused.
+- **The service**: choosing a table for a locale and the `co`, `kn` and `kf`
+  extensions, and opening it once for a data set.
 
 ### 7.3 `chron`: a date pattern formatter
 

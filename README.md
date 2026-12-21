@@ -22,12 +22,13 @@ Unicode 17.0.0, built by CLDR against time zone database 2026a.
 | `numbers.h` | Numbering systems; root number symbols, patterns and grouping |
 | `lists.h` | Root list patterns and list separator |
 | `dates.h` | Root Gregorian names, patterns, skeletons and interval formats |
+| `collation.h` | The root collation table, for the collator in `unicode` |
 | `tables.h` | Aliases, likely subtags, parent locales, subtag validity, language matching, plural rules, week and hour data, currency digits, script direction, metazones |
 | `core.h`, `allocator.h`, `libver.h` | Result codes, version, allocator |
 | `locale.h` | All of the above |
 
 **Not yet:** any other locale, locale packs, parsing or matching locale
-identifiers, evaluating plural rules, collation tables, other calendars,
+identifiers, evaluating plural rules, collation tailorings, other calendars,
 compact and currency formats, display names, segmentation data, and every
 formatting service. [documentation/design.md](documentation/design.md) plans
 each of them. No interface is stable until the suite's first release.
@@ -46,7 +47,8 @@ to read from any number of threads. `examples/version.c` is a complete program.
 ## Building
 
 pkg-config is the only way the library finds another, and `cutil` (for the
-allocator) is its only dependency.
+allocator) is its only dependency. The tests also need `unicode`, whose collator
+reads the root collation table.
 
 ```bash
 export PKG_CONFIG_PATH="<prefix>/share/pkgconfig"

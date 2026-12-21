@@ -1,7 +1,8 @@
 #!/bin/sh
 #
-# Compile icu_root.cpp inside the pinned ICU image and ask it the questions in
-# <dir>/library.txt, writing its answers to <dir>/icu.txt.
+# Compile icu_root.cpp and icu_collate.cpp inside the pinned ICU image and ask
+# them the questions in <dir>/library.txt and <dir>/pairs.txt, writing the
+# answers to <dir>/icu.txt and <dir>/icu_order.txt.
 #
 # Usage: tools/oracle/run_icu.sh <dir>
 #
@@ -27,7 +28,9 @@ if ! "$engine" image inspect "$image" >/dev/null 2>&1; then
   "$engine" build -t "$image" "$root/tools/oracle/containers/icu"
 fi
 
-cp "$root/tools/oracle/icu_root.cpp" "$dir/icu_root.cpp"
+cp "$root/tools/oracle/icu_root.cpp" "$root/tools/oracle/icu_collate.cpp" "$dir/"
 "$engine" run --rm --init --network=none -v "$dir:/work:z" -w /work "$image" \
   sh -c 'g++ -std=c++20 -O1 -Wall -o /tmp/icu_root icu_root.cpp -licui18n -licuuc \
-    && /tmp/icu_root library.txt > icu.txt'
+    && /tmp/icu_root library.txt > icu.txt \
+    && g++ -std=c++20 -O1 -Wall -o /tmp/icu_collate icu_collate.cpp -licui18n -licuuc \
+    && /tmp/icu_collate pairs.txt > icu_order.txt'

@@ -55,6 +55,7 @@
 #define GLOC_SkeletonPattern GHOTIIO_LOCALE(GLOC_SkeletonPattern)
 #define GLOC_IntervalPattern GHOTIIO_LOCALE(GLOC_IntervalPattern)
 #define GLOC_DateData GHOTIIO_LOCALE(GLOC_DateData)
+#define GLOC_CollationData GHOTIIO_LOCALE(GLOC_CollationData)
 #define GLOC_Table GHOTIIO_LOCALE(GLOC_Table)
 
 /* Public functions. */
@@ -69,6 +70,7 @@
 #define gloc_numbering_system_find GHOTIIO_LOCALE(gloc_numbering_system_find)
 #define gloc_root_list_patterns GHOTIIO_LOCALE(gloc_root_list_patterns)
 #define gloc_root_list_separator GHOTIIO_LOCALE(gloc_root_list_separator)
+#define gloc_root_collation GHOTIIO_LOCALE(gloc_root_collation)
 #define gloc_root_date_data GHOTIIO_LOCALE(gloc_root_date_data)
 #define gloc_table_name GHOTIIO_LOCALE(gloc_table_name)
 #define gloc_table_count GHOTIIO_LOCALE(gloc_table_count)

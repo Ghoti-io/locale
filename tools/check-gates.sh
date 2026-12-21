@@ -89,6 +89,10 @@ plant "rule without a stamp" "check-stamps" \
 plant "search that misses" "FAILED\|Aborted" \
   src/data/tables.c 's.replace("size_t high = t->count;", "size_t high = t->count - 1;")' \
   "$@" test TEST_GATES=
+# -j1, so that the table is written before the tests are built.
+plant "changed collation weight" "FAILED" \
+  tools/cldr/gen_collation.py 's.replace("for order in range(len(source.han)):", "for order in reversed(range(len(source.han))):")' \
+  "$@" -j1 gen-cldr-tables test TEST_GATES=
 plant "changed value" "FAILED" \
   src/data/gen/lists_data.c 's.replace("gloc_data_list_separator = {POOL + 32, 2}", "gloc_data_list_separator = {POOL + 32, 1}")' \
   "$@" test TEST_GATES=
@@ -106,5 +110,28 @@ for other in theirs ours; do
 done
 grep -q "1 unexplained\|stale" "$work/log"
 echo "check-gates: oracle comparison: fails"
+
+# The same for the collation comparison, with enough pairs to count.
+awk 'BEGIN {
+  for (i = 0; i < 700000; i++) print "3 0 1 0 0 0 0 -\t61\t62"
+  print "4 1 1 0 0 0 0 -\tFFFE\t20 FFFE" }' >"$work/pairs"
+awk 'BEGIN { for (i = 0; i < 700000; i++) print substr("<=>", i % 3 + 1, 1)
+  print "<" }' >"$work/ours"
+awk '{ print $1 $1 }' "$work/ours" | sed '$s/.*/>>/' >"$work/theirs"
+python3 "$root/tools/oracle/compare_collation.py" "$work/pairs" "$work/ours" \
+  "$work/theirs" >"$work/log" || {
+  echo "check-gates: collation comparison fails with nothing planted" >&2
+  exit 1
+}
+sed '9s/.*/<</' "$work/theirs" >"$work/differs"
+sed '$s/.*/<</' "$work/theirs" >"$work/stale"
+for other in differs stale; do
+  if python3 "$root/tools/oracle/compare_collation.py" "$work/pairs" \
+      "$work/ours" "$work/$other" >"$work/log"; then
+    echo "check-gates: collation comparison passed against $other" >&2
+    exit 1
+  fi
+done
+echo "check-gates: collation comparison: fails"
 
 echo "check-gates: $((planted + 1)) gates seen to fail"

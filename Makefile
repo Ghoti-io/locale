@@ -18,6 +18,11 @@ DEPS := cutil
 # so an edge is allowed only once the suite manifest declares it.
 EDGES_ALLOWED := cutil
 
+# What the tests and the ICU comparison link beside DEPS: the collator that
+# reads the collation table. The library itself calls nothing in it, so it is
+# not in DEPS and the installed .pc file does not ask for it.
+TEST_DEPS := unicode
+
 BUILD ?= release
 MAJOR_VERSION := 0
 MINOR_VERSION := 0.0
@@ -209,6 +214,10 @@ DEP_CFLAGS := $(shell PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --cfl
 DEP_LIBS := $(shell PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs $(DEP_PCS) 2>/dev/null)
 INCLUDE += $(DEP_CFLAGS)
 
+TEST_DEP_PCS := $(foreach d,$(TEST_DEPS),ghoti.io-$(d)$(BRANCH))
+TEST_DEP_CFLAGS := $(shell PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --cflags $(TEST_DEP_PCS) 2>/dev/null)
+TEST_DEP_LIBS := $(shell PKG_CONFIG_PATH=$(PKG_CONFIG_LOOKUP_PATH) pkg-config --libs $(TEST_DEP_PCS) 2>/dev/null)
+
 SOURCES := $(shell find src -type f -name '*.c')
 LIBOBJECTS := $(patsubst src/%.c,$(OBJ_DIR)/%.o,$(SOURCES))
 
@@ -312,21 +321,39 @@ $(TEST_HELPER_OBJ): $(TEST_HELPER_SRC) $(FLAGS_STAMP) | $(LIBVER_GEN)
 	$(CXX) $(CXXFLAGS) $(INCLUDE) -c $< -MMD -MP -MF $(@:.o=.d) -o $@
 endif
 
-$(OBJ_DIR)/tests/%.o: tests/%.cpp $(FLAGS_STAMP) | $(LIBVER_GEN)
+$(OBJ_DIR)/tests/%.o: tests/%.cpp $(FLAGS_STAMP) | $(LIBVER_GEN) test-deps-present
 	@mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+	$(CXX) $(CXXFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
 
-$(OBJ_DIR)/tests/%.o: tests/unit/%.cpp $(FLAGS_STAMP) | $(LIBVER_GEN)
+$(OBJ_DIR)/tests/%.o: tests/unit/%.cpp $(FLAGS_STAMP) | $(LIBVER_GEN) test-deps-present
 	@mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+	$(CXX) $(CXXFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+
+# The part of the release that a test reads: CLDR's collation conformance
+# files, taken out of the zip once for each release.
+TEST_DATA_DIR := build/test-data
+TEST_DATA := $(TEST_DATA_DIR)/.cldr-$(shell cat tools/cldr/CLDR_RELEASE)
+$(TEST_DATA): | cldr-present
+	@mkdir -p $(TEST_DATA_DIR)
+	@python3 tools/cldr/extract.py $(CLDR_DIR)/cldr-common-$(CLDR_RELEASE).zip $(TEST_DATA_DIR) \
+		common/uca/CollationTest_CLDR_NON_IGNORABLE_SHORT.txt \
+		common/uca/CollationTest_CLDR_SHIFTED_SHORT.txt
+	@touch $@
+
+.PHONY: test-deps-present
+test-deps-present:
+	@if [ -z "$(TEST_DEP_LIBS)" ]; then \
+		printf '$(TEST_DEP_PCS) was not found by pkg-config. The tests need it: build and install it into the same prefix.\n' >&2; \
+		exit 1; \
+	fi
 
 define test-executable-rule
 TEST_OBJ_$1 := $(OBJ_DIR)/tests/$(basename $(notdir $1)).o
 
 $(APP_DIR)/$2$(EXE_EXTENSION): $$(TEST_OBJ_$1) $(TEST_HELPER_OBJ) \
-		$(APP_DIR)/$(STATIC_TARGET) | $(APP_DIR)/$(TARGET)
+		$(APP_DIR)/$(STATIC_TARGET) | $(APP_DIR)/$(TARGET) $(TEST_DATA)
 	@mkdir -p $$(@D)
-	$(CXX) $(CXXFLAGS) -o $$@ $$(TEST_OBJ_$1) $(TEST_HELPER_OBJ) $(LDFLAGS) $(TEST_LDFLAGS) $(SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)
+	$(CXX) $(CXXFLAGS) -o $$@ $$(TEST_OBJ_$1) $(TEST_HELPER_OBJ) $(LDFLAGS) $(TEST_LDFLAGS) $(SELF_LIBRARY) $(TEST_DEP_LIBS) $(DEP_LIBS) $(TESTFLAGS)
 endef
 
 $(foreach pair,$(TEST_PAIRS),\
@@ -362,7 +389,7 @@ examples: $(APP_DIR)/$(TARGET) $(EXAMPLES) ## Build the examples
 # a test run finds them when they are installed in a prefix of their own.
 EMPTY :=
 SPACE := $(EMPTY) $(EMPTY)
-DEP_LIB_DIRS := $(subst $(SPACE),:,$(strip $(patsubst -L%,%,$(filter -L%,$(DEP_LIBS)))))
+DEP_LIB_DIRS := $(subst $(SPACE),:,$(strip $(patsubst -L%,%,$(sort $(filter -L%,$(DEP_LIBS) $(TEST_DEP_LIBS))))))
 TEST_LD_PATH := $(APP_DIR):$(LIB_INSTALL_PATH)/$(SUITE)$(if $(DEP_LIB_DIRS),:$(DEP_LIB_DIRS))
 
 check-aliasing: ## Fail if -Wstrict-aliasing is not armed at level 1
@@ -445,12 +472,17 @@ check-gates: ## Show that each gate fails on a planted defect
 # The root data against ICU, which carries the same CLDR data by another
 # route. Needs a container engine and the image tools/oracle/containers pins.
 ORACLE_DIR := $(BUILD_DIR)/oracle
-check-oracle-icu: $(APP_DIR)/$(STATIC_TARGET) ## Compare the compiled-in data with ICU's
+check-oracle-icu: $(APP_DIR)/$(STATIC_TARGET) test-deps-present cldr-present ## Compare the compiled-in data with ICU's
 	@mkdir -p $(ORACLE_DIR)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $(ORACLE_DIR)/gloc_dump tools/oracle/gloc_dump.c $(SELF_LIBRARY) $(DEP_LIBS) $(LDFLAGS)
 	LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(ORACLE_DIR)/gloc_dump > $(ORACLE_DIR)/library.txt
+	$(CC) $(CFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) -o $(ORACLE_DIR)/gloc_collate tools/oracle/gloc_collate.c $(SELF_LIBRARY) $(TEST_DEP_LIBS) $(DEP_LIBS) $(LDFLAGS)
+	LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(ORACLE_DIR)/gloc_collate > $(ORACLE_DIR)/pairs.txt
+	python3 tools/oracle/collation_questions.py $(CLDR_DIR)/cldr-common-$(CLDR_RELEASE).zip 300000 >> $(ORACLE_DIR)/pairs.txt
+	LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(ORACLE_DIR)/gloc_collate $(ORACLE_DIR)/pairs.txt > $(ORACLE_DIR)/order.txt
 	tools/oracle/run_icu.sh $(ORACLE_DIR)
 	python3 tools/oracle/compare.py $(ORACLE_DIR)/library.txt $(ORACLE_DIR)/icu.txt
+	python3 tools/oracle/compare_collation.py $(ORACLE_DIR)/pairs.txt $(ORACLE_DIR)/order.txt $(ORACLE_DIR)/icu_order.txt
 
 size-report: $(APP_DIR)/$(TARGET) ## Print the bytes of each compiled-in data object
 	@nm -S --size-sort -t d $(APP_DIR)/$(TARGET) | grep -E 'gloc_data|POOL|[A-Z_]+$$' || true
@@ -624,20 +656,20 @@ $(ASAN_ARCHIVE): $(ASAN_LIBOBJECTS)
 	@rm -f $@
 	ar rcs $@ $^
 
-$(ASAN_OBJ_DIR)/tests/%.o: tests/%.cpp $(ASAN_FLAGS_STAMP) | $(LIBVER_GEN)
+$(ASAN_OBJ_DIR)/tests/%.o: tests/%.cpp $(ASAN_FLAGS_STAMP) | $(LIBVER_GEN) test-deps-present
 	@mkdir -p $(@D)
-	$(CXX) $(ASAN_CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+	$(CXX) $(ASAN_CXXFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
 
-$(ASAN_OBJ_DIR)/tests/%.o: tests/unit/%.cpp $(ASAN_FLAGS_STAMP) | $(LIBVER_GEN)
+$(ASAN_OBJ_DIR)/tests/%.o: tests/unit/%.cpp $(ASAN_FLAGS_STAMP) | $(LIBVER_GEN) test-deps-present
 	@mkdir -p $(@D)
-	$(CXX) $(ASAN_CXXFLAGS) $(INCLUDE) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
+	$(CXX) $(ASAN_CXXFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) -Itests -c $< -MMD -MP -MF $(@:.o=.d) -o $@
 
 define asan-test-executable-rule
 ASAN_TEST_OBJ_$1 := $(ASAN_OBJ_DIR)/tests/$(basename $(notdir $1)).o
 
-$(ASAN_APP_DIR)/$2$(EXE_EXTENSION): $$(ASAN_TEST_OBJ_$1) $(ASAN_ARCHIVE)
+$(ASAN_APP_DIR)/$2$(EXE_EXTENSION): $$(ASAN_TEST_OBJ_$1) $(ASAN_ARCHIVE) | $(TEST_DATA)
 	@mkdir -p $$(@D)
-	$(CXX) $(ASAN_CXXFLAGS) -o $$@ $$(ASAN_TEST_OBJ_$1) $(ASAN_LDFLAGS) $(ASAN_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)
+	$(CXX) $(ASAN_CXXFLAGS) -o $$@ $$(ASAN_TEST_OBJ_$1) $(ASAN_LDFLAGS) $(ASAN_SELF_LIBRARY) $(TEST_DEP_LIBS) $(DEP_LIBS) $(TESTFLAGS)
 endef
 
 $(foreach pair,$(TEST_PAIRS),\
@@ -845,12 +877,12 @@ help: ## Display this help
 
 $(FLAGS_STAMP): force-flags
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(CC) $(CXX) $(LIB_CFLAGS) $(CFLAGS) $(CXXFLAGS) $(LDFLAGS) $(INCLUDE) $(SELF_LIBRARY) $(DEP_LIBS) $(AS_NEEDED) $(TESTFLAGS) $(TEST_LDFLAGS) $(OS_SPECIFIC_LIBRARY_NAME_FLAG)' > $@.new
+	@printf '%s\n' '$(CC) $(CXX) $(LIB_CFLAGS) $(CFLAGS) $(CXXFLAGS) $(LDFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) $(SELF_LIBRARY) $(TEST_DEP_LIBS) $(DEP_LIBS) $(AS_NEEDED) $(TESTFLAGS) $(TEST_LDFLAGS) $(OS_SPECIFIC_LIBRARY_NAME_FLAG)' > $@.new
 	@cmp -s $@.new $@ 2>/dev/null && rm -f $@.new || mv -f $@.new $@
 
 $(ASAN_FLAGS_STAMP): force-flags
 	@mkdir -p $(@D)
-	@printf '%s\n' '$(CC) $(CXX) $(ASAN_CFLAGS) $(ASAN_CXXFLAGS) $(ASAN_LDFLAGS) $(INCLUDE) $(ASAN_SELF_LIBRARY) $(DEP_LIBS) $(TESTFLAGS)' > $@.new
+	@printf '%s\n' '$(CC) $(CXX) $(ASAN_CFLAGS) $(ASAN_CXXFLAGS) $(ASAN_LDFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) $(ASAN_SELF_LIBRARY) $(TEST_DEP_LIBS) $(DEP_LIBS) $(TESTFLAGS)' > $@.new
 	@cmp -s $@.new $@ 2>/dev/null && rm -f $@.new || mv -f $@.new $@
 
 $(FUZZ_FLAGS_STAMP): force-flags

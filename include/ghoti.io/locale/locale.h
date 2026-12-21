@@ -30,6 +30,7 @@
 #include <ghoti.io/locale/macros.h>
 
 #include <ghoti.io/locale/allocator.h>
+#include <ghoti.io/locale/collation.h>
 #include <ghoti.io/locale/core.h>
 #include <ghoti.io/locale/data.h>
 #include <ghoti.io/locale/dates.h>
