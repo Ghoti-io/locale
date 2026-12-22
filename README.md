@@ -22,6 +22,7 @@ Unicode 17.0.0, built by CLDR against time zone database 2026a.
 | `numbers.h` | Numbering systems; root number symbols, patterns and grouping |
 | `lists.h` | Root list patterns and list separator |
 | `dates.h` | Root Gregorian names, patterns, skeletons and interval formats |
+| `date_names.h` | The root names as `chron`'s date formatter asks for them |
 | `collation.h` | The root collation table, for the collator in `unicode` |
 | `tables.h` | Aliases, likely subtags, parent locales, subtag validity, language matching, plural rules, week and hour data, currency digits, script direction, metazones |
 | `core.h`, `allocator.h`, `libver.h` | Result codes, version, allocator |
@@ -29,8 +30,9 @@ Unicode 17.0.0, built by CLDR against time zone database 2026a.
 
 **Not yet:** any other locale, locale packs, parsing or matching locale
 identifiers, evaluating plural rules, collation tailorings, other calendars,
-compact and currency formats, display names, segmentation data, and every
-formatting service. [documentation/design.md](documentation/design.md) plans
+compact and currency formats, display names, segmentation data, and formatting
+services. A date in the root locale is formatted by `chron` with a pattern of
+`dates.h` and the names of `date_names.h`. [documentation/design.md](documentation/design.md) plans
 each of them. No interface is stable until the suite's first release.
 
 ```c
@@ -46,9 +48,9 @@ to read from any number of threads. `examples/version.c` is a complete program.
 
 ## Building
 
-pkg-config is the only way the library finds another, and `cutil` (for the
-allocator) is its only dependency. The tests also need `unicode`, whose collator
-reads the root collation table.
+pkg-config is the only way the library finds another. It depends on `cutil`
+(for the allocator) and `chron` (the date formatter `date_names.h` answers). The
+tests also need `unicode`, whose collator reads the root collation table.
 
 ```bash
 export PKG_CONFIG_PATH="<prefix>/share/pkgconfig"
@@ -72,6 +74,7 @@ release and fails if they differ, which is what needs the fetched data.
 | `make test-asan`, `make test-valgrind` | The tests under the sanitizers and Valgrind |
 | `make check-gates` | Plants a defect where each gate looks and requires the gate to fail |
 | `make check-oracle-icu` | The compiled-in data against ICU, classified differences only (needs a container engine) |
+| `make check-oracle-dates` | The default date and time formats against V8 and ICU (needs a container engine) |
 | `make fuzz` | libFuzzer over every lookup (needs clang) |
 | `make size-report` | Bytes of the compiled-in data |
 

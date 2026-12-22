@@ -26,10 +26,13 @@ Splitting the data would put one locale's inheritance chain, which always ends
 at root, under two pins. Keeping the algorithms where they are keeps those
 libraries usable without locale data.
 
-An edge to `unicode`, `math` or `chron` is added by the commit that first calls
-it. Today the only dependency is `cutil`: the root collation table is bytes for
-`unicode`'s collator, and the caller hands them over. The tests link `unicode` to
-read it, which is `TEST_DEPS` in the Makefile and not an edge of the library.
+An edge to `unicode` or `math` is added by the commit that first calls it.
+Today the library depends on `cutil` and `chron`. `chron` is there for
+`gloc_root_date_names()`, which answers the questions its formatter asks (section
+7.3); `chron` takes names from any provider and knows nothing of this library, so
+there is no cycle. The root collation table is bytes for `unicode`'s collator, and
+the caller hands them over. The tests link `unicode` to read it, which is
+`TEST_DEPS` in the Makefile and not an edge of the library.
 
 ## 2. The parts, and their state
 
@@ -42,7 +45,7 @@ read it, which is `TEST_DEPS` in the Makefile and not an edge of the library.
 | LO-5 | Collation tables and service | The root table is built (section 3.5); the tailorings and the service are planned (section 7.2) |
 | LO-6 | Number formatting service | Root symbols, patterns, numbering systems and grouping built; compact forms, currencies, units, ranges and every locale planned (section 7.1) |
 | LO-7 | Plural rules and ranges | Planned; the rules are carried as text |
-| LO-8 | Date and time formatting service | Root Gregorian names and patterns built; other calendars, zone names, skeleton matching and every locale planned (section 7.3) |
+| LO-8 | Date and time formatting service | Root Gregorian names and patterns built, and given to `chron`'s formatter; other calendars, zone names, skeleton matching and every locale planned (section 7.3) |
 | LO-9 | List patterns | Root patterns built; joining, as typed parts, and every locale planned |
 | LO-10 | Relative-time data and formatting | Planned |
 | LO-11 | Duration formatting data | Planned |
@@ -190,6 +193,17 @@ an x86-64 machine: a caller opens it once and keeps the result.
   answers from its sort keys and from `ucol_strcoll`, which disagree with each
   other in 138 of them; the library has to agree with one. It does in all but
   8, which are one choice that UTS #35 leaves open (U+FFFE at the fourth level).
+- `make check-oracle-dates` compares the three default formats of und (date,
+  time, date and time), formatted by `chron` with this library's patterns and
+  names, with V8 14.6 and with ICU 78.3's root, both on CLDR 48.0. It asks
+  21,318 questions: 418 zones by 51 instants, over the whole of ECMAScript's
+  range. All 63,954 texts agree. V8 cannot be asked for the root locale: it
+  resolves und to its default, en-US, and refuses `root`. It is asked for `lkt`
+  and `vai`, whose dates CLDR leaves to root, and ICU's own root shows that they
+  do. Offsets that differ come from the time zone database, not from the
+  formats, and are counted apart. Either the two sides have different releases of
+  it, or the host's was built with a separate history before 1970 for zones that
+  V8's merges. The text of those questions is compared at the reference's offset.
 - `tests/fuzz/fuzz_lookup.cpp` drives every lookup with arbitrary keys and
   holds each to a linear scan. A unit test replays its corpus.
 - `make check-gates` plants a defect where each gate looks and requires the
@@ -296,13 +310,30 @@ What remains of LO-5 is here:
 
 ### 7.3 `chron`: a date pattern formatter
 
-Takes the LDML pattern, a names provider and ten digit code points, and writes
-typed parts in UTF-16. The provider is asked for a name by field (month,
-weekday, quarter, day period, era, zone form), context (format or
-stand-alone), width and index, and answers with a borrowed UTF-16 slice or
-nothing. `GLOC_DateData` answers every such question for root and Gregorian,
-with weekdays Sunday first. `chron`'s current provider answers in UTF-8 and has
-no context argument; both change with the formatter's extension.
+Built, for root and the Gregorian calendar. `gchron_format_pattern_utf16()` takes
+the LDML pattern, a names provider and ten digit code points, and writes typed
+parts in UTF-16. The provider is asked for a name by field, context, width and
+index, and answers with a borrowed UTF-16 slice or nothing.
+`gloc_root_date_names()` is that provider.
+
+What it does not answer, and why:
+
+- **Noon, midnight and the parts of a day.** Root has no words for them; `chron`
+  then writes AM or PM, as UTS 35 says.
+- **Zone names.** They are not generated yet, so a zone is written as its offset.
+- **The zero offset's own form.** CLDR's `gmtZeroFormat` is in `GLOC_DateData`,
+  but ICU has written `GMT+0` and `GMT+00:00` since CLDR 48, whose UTS 35 gives
+  those in its table of zone letters.
+- **Another calendar's eras, months and quarters.** They come with that
+  calendar's data.
+
+The week is the one of the region likely subtags give und, US: Sunday first, one
+day in the first week. A Gregorian year before the common era is written as its
+year of era with no era beside it, because the default patterns ask for none;
+V8 and ICU write the same.
+
+Remaining for the service: every other locale and calendar, zone names, day
+period rules, matching a skeleton to a pattern, and intervals.
 
 ## 8. The calling contract of services (LO-14)
 

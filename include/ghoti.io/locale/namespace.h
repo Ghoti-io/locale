@@ -72,6 +72,7 @@
 #define gloc_root_list_separator GHOTIIO_LOCALE(gloc_root_list_separator)
 #define gloc_root_collation GHOTIIO_LOCALE(gloc_root_collation)
 #define gloc_root_date_data GHOTIIO_LOCALE(gloc_root_date_data)
+#define gloc_root_date_names GHOTIIO_LOCALE(gloc_root_date_names)
 #define gloc_table_name GHOTIIO_LOCALE(gloc_table_name)
 #define gloc_table_count GHOTIIO_LOCALE(gloc_table_count)
 #define gloc_table_at GHOTIIO_LOCALE(gloc_table_at)

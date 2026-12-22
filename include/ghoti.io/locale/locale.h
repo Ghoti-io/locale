@@ -33,6 +33,7 @@
 #include <ghoti.io/locale/collation.h>
 #include <ghoti.io/locale/core.h>
 #include <ghoti.io/locale/data.h>
+#include <ghoti.io/locale/date_names.h>
 #include <ghoti.io/locale/dates.h>
 #include <ghoti.io/locale/libver.h>
 #include <ghoti.io/locale/lists.h>

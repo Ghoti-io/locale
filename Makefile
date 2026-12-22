@@ -11,12 +11,12 @@ PROJECT := locale
 # error when it is not.  A library is listed only once this one uses a symbol
 # from it, so the list grows with the code: the commit that first calls into a
 # library adds it here, to EDGES_ALLOWED and to the suite manifest together.
-# cutil is the whole list: the data is compiled in and nothing here does I/O.
-DEPS := cutil
+# chron is the date formatter that date_names.h answers. Nothing here does I/O.
+DEPS := cutil chron
 
 # The Ghoti libraries this one may include or link (check-edges): exactly DEPS,
 # so an edge is allowed only once the suite manifest declares it.
-EDGES_ALLOWED := cutil
+EDGES_ALLOWED := cutil|chron
 
 # What the tests and the ICU comparison link beside DEPS: the collator that
 # reads the collation table. The library itself calls nothing in it, so it is
@@ -369,7 +369,7 @@ $(APP_DIR)/examples/%$(EXE_EXTENSION): examples/%.c $(APP_DIR)/$(STATIC_TARGET) 
 .PHONY: all install test test-quiet test-asan test-valgrind test-valgrind-quiet test-watch uninstall watch check-sanitizer-build
 .PHONY: all-debug install-debug test-debug test-valgrind-debug test-watch-debug uninstall-debug watch-debug
 .PHONY: fuzz fuzz-clean fuzz-lookup fuzz-run-lookup
-.PHONY: gen-cldr-tables check-cldr-tables cldr-present check-gates check-oracle-icu size-report
+.PHONY: gen-cldr-tables check-cldr-tables cldr-present check-gates check-oracle-icu check-oracle-dates size-report
 
 watch: ## Watch sources and rebuild
 	@while true; do \
@@ -483,6 +483,15 @@ check-oracle-icu: $(APP_DIR)/$(STATIC_TARGET) test-deps-present cldr-present ## 
 	tools/oracle/run_icu.sh $(ORACLE_DIR)
 	python3 tools/oracle/compare.py $(ORACLE_DIR)/library.txt $(ORACLE_DIR)/icu.txt
 	python3 tools/oracle/compare_collation.py $(ORACLE_DIR)/pairs.txt $(ORACLE_DIR)/order.txt $(ORACLE_DIR)/icu_order.txt
+
+# The three default date and time formats of und against V8's, through locales
+# that take theirs from root, and against ICU's root.
+DATES_PER_ZONE ?= 40
+check-oracle-dates: $(APP_DIR)/$(STATIC_TARGET) ## Compare und's default date formats with V8's and ICU's
+	@mkdir -p $(ORACLE_DIR)
+	$(CC) $(CFLAGS) $(INCLUDE) -o $(ORACLE_DIR)/gloc_dates tools/oracle/gloc_dates.c $(SELF_LIBRARY) $(DEP_LIBS) $(LDFLAGS)
+	tools/oracle/run_dates.sh $(ORACLE_DIR) $(DATES_PER_ZONE)
+	LD_LIBRARY_PATH="$(TEST_LD_PATH)" python3 tools/oracle/compare_dates.py $(ORACLE_DIR) $(ORACLE_DIR)/gloc_dates
 
 size-report: $(APP_DIR)/$(TARGET) ## Print the bytes of each compiled-in data object
 	@nm -S --size-sort -t d $(APP_DIR)/$(TARGET) | grep -E 'gloc_data|POOL|[A-Z_]+$$' || true

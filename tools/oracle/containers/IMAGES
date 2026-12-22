@@ -3,3 +3,4 @@
 # Built from containers/<name>/Dockerfile when the tag is absent. The pin is
 # what the Dockerfile reads: the base by digest and the tarball by SHA-512.
 icu	localhost/ghoti-locale-oracle-icu:78.3	ICU 78.3	CLDR 48.0, Unicode 17.0: the root locale and the locale-independent tables
+node	docker.io/library/node:26-slim@sha256:a5a5adfee3013de54504e0e6aff49993acf7daed072e86be75b8818c0f6ac258	V8 14.6.202.34-node.40	CLDR 48.0, ICU 78.3, zones 2026e: the default date and time formats, through locales that inherit root's

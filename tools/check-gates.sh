@@ -93,6 +93,9 @@ plant "search that misses" "FAILED\|Aborted" \
 plant "changed collation weight" "FAILED" \
   tools/cldr/gen_collation.py 's.replace("for order in range(len(source.han)):", "for order in reversed(range(len(source.han))):")' \
   "$@" -j1 gen-cldr-tables test TEST_GATES=
+plant "weekdays off by one" "FAILED" \
+  src/data/date_names.c 's.replace("[index % 7]", "[index - 1]")' \
+  "$@" test TEST_GATES=
 plant "changed value" "FAILED" \
   src/data/gen/lists_data.c 's.replace("gloc_data_list_separator = {POOL + 32, 2}", "gloc_data_list_separator = {POOL + 32, 1}")' \
   "$@" test TEST_GATES=
@@ -134,4 +137,44 @@ for other in differs stale; do
 done
 echo "check-gates: collation comparison: fails"
 
-echo "check-gates: $((planted + 1)) gates seen to fail"
+# And for the dates: text that differs, an offset neither the merged zones nor
+# the releases account for, and a run that compared nothing.
+dates() {
+  mkdir -p "$work/dates"
+  printf 'UTC\t0\n' >"$work/dates/questions.txt"
+  printf 'Europe/Oslo\n' >"$work/dates/merged.txt"
+  for name in icu lkt vai; do
+    printf '0\td\tt\tdt\n' >"$work/dates/dates_$name.txt"
+    printf 'V: zones 2026a\n' >"$work/dates/dates_$name.version"
+  done
+  cat >"$work/dates/library" <<'EOF'
+#!/bin/sh
+if [ "${1:-}" = version ]; then echo "library: zones 2026a"; exit; fi
+while read -r line; do printf '0\td\tt\tdt\n'; done
+EOF
+  chmod +x "$work/dates/library"
+}
+compare_dates() {
+  python3 "$root/tools/oracle/compare_dates.py" "$work/dates" \
+    "$work/dates/library" >"$work/log"
+}
+dates
+compare_dates || {
+  echo "check-gates: date comparison fails with nothing planted" >&2
+  exit 1
+}
+for defect in text offset nothing; do
+  dates
+  case $defect in
+    text) printf '0\td\tt\tother\n' >"$work/dates/dates_vai.txt" ;;
+    offset) printf '60\td\tt\tdt\n' >"$work/dates/dates_lkt.txt" ;;
+    nothing) : >"$work/dates/questions.txt" ;;
+  esac
+  if compare_dates; then
+    echo "check-gates: date comparison passed with a defect in the $defect" >&2
+    exit 1
+  fi
+done
+echo "check-gates: date comparison: fails"
+
+echo "check-gates: $((planted + 3)) gates seen to fail"
