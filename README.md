@@ -1,88 +1,217 @@
 # Ghoti.io Locale
 
-Locale data from the Unicode Common Locale Data Repository (CLDR), for the
-Ghoti.io C libraries: one release, pinned, compiled into the library, and read
-without files, environment or the C locale. The prefix is `GLOC`. It is part of
-the [Ghoti.io suite](https://github.com/Ghoti-io/suite).
+Facts about the world's languages and regions, built into a C library: how to
+sort names, which day starts the week, which scripts run right to left, how many
+decimals a currency has. The facts come from the Unicode Consortium's
+[CLDR](https://cldr.unicode.org/), the same source that browsers and phones use.
 
-The algorithms stay in the libraries whose domain they are (collation in
-[unicode](https://github.com/Ghoti-io/unicode), number formatting in
-[math](https://github.com/Ghoti-io/math), date formatting in
-[chron](https://github.com/Ghoti-io/chron)). Those ship no CLDR data; this
-library holds all of it, so that one process cannot mix two releases.
+It is written in C17, works from C++, and is part of the
+[Ghoti.io suite](https://github.com/Ghoti-io/suite).
 
-## What it carries today
+> **This library is at an early stage.** It holds the tables that cover every
+> language and region, but the names and formats of only one locale: CLDR's
+> language-neutral "root". There are no month names in French or number formats
+> for Germany yet.
 
-**The root locale only**, and CLDR's locale-independent tables. CLDR 48.2,
-Unicode 17.0.0, built by CLDR against time zone database 2026a.
+## A first look
 
-| Header | What |
-| --- | --- |
-| `data.h` | `gloc_data_versions`; the UTF-16 string type |
-| `numbers.h` | Numbering systems; root number symbols, patterns and grouping |
-| `lists.h` | Root list patterns and list separator |
-| `dates.h` | Root Gregorian names, patterns, skeletons and interval formats |
-| `date_names.h` | The root names as `chron`'s date formatter asks for them |
-| `collation.h` | The root collation table, for the collator in `unicode` |
-| `tables.h` | Aliases, likely subtags, parent locales, subtag validity, language matching, plural rules, week and hour data, currency digits, script direction, metazones |
-| `core.h`, `allocator.h`, `libver.h` | Result codes, version, allocator |
-| `locale.h` | All of the above |
-
-**Not yet:** any other locale, locale packs, parsing or matching locale
-identifiers, evaluating plural rules, collation tailorings, other calendars,
-compact and currency formats, display names, segmentation data, and formatting
-services. A date in the root locale is formatted by `chron` with a pattern of
-`dates.h` and the names of `date_names.h`. [documentation/design.md](documentation/design.md) plans
-each of them. No interface is stable until the suite's first release.
+Sorting by byte puts `Zoe` before `apple` and `Émile` after everything. This
+program, `sort.c`, sorts the way a person would:
 
 ```c
-const GLOC_NumberData * n = gloc_root_number_data(NULL);   /* "latn" */
-const GLOC_DateData * d = gloc_root_date_data(NULL);       /* "gregorian" */
-const char * full = gloc_table_find(GLOC_TABLE_LIKELY_SUBTAGS, "en");
-/* "en_Latn_US" */
+#include <ghoti.io/locale/collation.h>
+#include <ghoti.io/unicode/collation.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static GUNI_CollationTable table;
+static GUNI_Collator collator;
+
+static int compare(const void * a, const void * b) {
+  const char * left = *(const char * const *)a;
+  const char * right = *(const char * const *)b;
+  int order = 0;
+  guni_collate_utf8(&collator, left, strlen(left), right, strlen(right),
+      GUNI_INVALID_REPLACE, NULL, NULL, &order);
+  return order;
+}
+
+int main(void) {
+  // Locale has the order. Unicode has the rules that use it.
+  const GLOC_CollationData * data = gloc_root_collation();
+  if (guni_collation_table_open(&table, data->bytes, data->size, NULL)
+          != GUNI_OK
+      || guni_collator_init(&collator, &table, NULL) != GUNI_OK) {
+    return 1;
+  }
+
+  const char * names[] = {"Zoe", "apple", "Émile", "Frank", "emily"};
+  size_t count = sizeof(names) / sizeof(names[0]);
+  qsort(names, count, sizeof(names[0]), compare);
+
+  for (size_t i = 0; i < count; i++) {
+    printf("%s\n", names[i]);
+  }
+  return 0;
+}
 ```
 
-Text is UTF-16 (`GLOC_String`), patterns are LDML patterns unchanged, and table
-keys and values are ASCII. Everything returned is static, read-only data, safe
-to read from any number of threads. `examples/version.c` is a complete program.
+It prints:
 
-## Building
+```
+apple
+Émile
+emily
+Frank
+Zoe
+```
 
-pkg-config is the only way the library finds another. It depends on `cutil`
-(for the allocator) and `chron` (the date formatter `date_names.h` answers). The
-tests also need `unicode`, whose collator reads the root collation table.
+## Get it
+
+Locale comes with the Ghoti.io suite. Follow the
+[suite's instructions](https://github.com/Ghoti-io/suite) to build and install
+the libraries, then compile your program with:
 
 ```bash
-export PKG_CONFIG_PATH="<prefix>/share/pkgconfig"
-tools/cldr/fetch.sh            # once; needed by the tests, not by the build
-make test PREFIX=<prefix>
-make install PREFIX=<prefix>
+cc -o sort sort.c $(pkg-config --cflags --libs ghoti.io-locale-0 ghoti.io-unicode-0)
 ```
 
-Pass `PREFIX` on every make. Once installed, a program links with
-`pkg-config --cflags --libs ghoti.io-locale-0`.
+Leave out `ghoti.io-unicode-0` if you don't sort. The suite's "Use a library in
+your program" section covers the setup this command needs.
 
-The generated tables in `src/data/gen/` are committed, so **building needs
-neither the network nor Python**. `make test` regenerates them from the pinned
-release and fails if they differ, which is what needs the fetched data.
+## What's in the box
 
-## Checks
+The headers live under `<ghoti.io/locale/...>`.
+[`locale.h`](include/ghoti.io/locale/locale.h) includes them all.
 
-| Target | What |
+For every language and region:
+
+| I want to... | Header | Start with |
+| --- | --- | --- |
+| Look up a fact about a language, region, script or currency | [`tables.h`](include/ghoti.io/locale/tables.h) | `gloc_table_find()` |
+| Get the digits of a writing system, such as Arabic or Thai | [`numbers.h`](include/ghoti.io/locale/numbers.h) | `gloc_numbering_system_find()` |
+
+For the root locale only:
+
+| I want to... | Header | Start with |
+| --- | --- | --- |
+| Sort strings in the standard order | [`collation.h`](include/ghoti.io/locale/collation.h) | `gloc_root_collation()` |
+| Get number symbols and patterns | [`numbers.h`](include/ghoti.io/locale/numbers.h) | `gloc_root_number_data()` |
+| Get date patterns, and month and day names | [`dates.h`](include/ghoti.io/locale/dates.h) | `gloc_root_date_data()` |
+| Give those names to Chron, to print a date | [`date_names.h`](include/ghoti.io/locale/date_names.h) | `gloc_root_date_names()` |
+| Get the patterns that join a list | [`lists.h`](include/ghoti.io/locale/lists.h) | `gloc_root_list_patterns()` |
+
+## Look up a fact
+
+```c
+#include <ghoti.io/locale/tables.h>
+#include <stdio.h>
+
+int main(void) {
+  const char * regions[] = {"US", "GB", "EG"};
+  for (int i = 0; i < 3; i++) {
+    const char * day = gloc_table_find(GLOC_TABLE_WEEK_FIRST_DAY, regions[i]);
+    if (!day) {
+      // Not listed, so use the entry for the whole world.
+      day = gloc_table_find(GLOC_TABLE_WEEK_FIRST_DAY, "001");
+    }
+    printf("%s: %s\n", regions[i], day);
+  }
+
+  printf("Arabic script: %s\n",
+      gloc_table_find(GLOC_TABLE_SCRIPT_DIRECTION, "Arab"));
+  printf("en is short for %s\n",
+      gloc_table_find(GLOC_TABLE_LIKELY_SUBTAGS, "en"));
+  return 0;
+}
+```
+
+It prints:
+
+```
+US: sun
+GB: mon
+EG: sat
+Arabic script: rtl
+en is short for en_Latn_US
+```
+
+[`examples/version.c`](examples/version.c) prints the version of the data and
+some of the root locale's values.
+
+## Good to know
+
+- **Nothing needs freeing.** Everything you get back is constant data that lives
+  as long as the library, and any thread may read it.
+- **`NULL` means there is no such entry.** Check for it before you print.
+- **Tables are plain strings.** A key is spelled exactly as CLDR spells it, with
+  underscores: `en_US`, not `en-US`. A value may hold several facts, and the
+  comment beside each table in `tables.h` says how it is laid out.
+- **Names and patterns are UTF-16.** They come as a pointer and a length
+  (`GLOC_String`), with no zero at the end.
+- **This library holds data; others apply it.**
+  [Unicode](https://github.com/Ghoti-io/unicode) sorts, and
+  [Chron](https://github.com/Ghoti-io/chron) prints dates.
+- **It never looks at the computer's settings.** The answers are the same
+  everywhere.
+
+## Learn more
+
+[Design](documentation/design.md) covers what is built, what is planned, and how
+the tables are made. For the full reference, run `make docs` and open
+`docs/html/index.html`.
+
+## Platforms and status
+
+Locale has not had its first release, so its API can still change. The data is
+CLDR 48.2, for Unicode 17.0; `gloc_data_versions()` reports the versions.
+
+Not there yet: every locale but root, understanding locale names such as
+`fr-CA`, choosing plural forms, sort orders for one language, calendars other
+than the Gregorian, currency formats, and the names of languages and countries.
+
+| Platform | State |
 | --- | --- |
-| `make test` | Unit tests; exported-symbol namespace, strict-aliasing, flag stamps, dependency edges, tables equal to the generator's output (run twice), examples, ASan+UBSan programs build |
-| `make test-asan`, `make test-valgrind` | The tests under the sanitizers and Valgrind |
-| `make check-gates` | Plants a defect where each gate looks and requires the gate to fail |
-| `make check-oracle-icu` | The compiled-in data against ICU, classified differences only (needs a container engine) |
-| `make check-oracle-dates` | The default date and time formats against V8 and ICU (needs a container engine) |
-| `make fuzz` | libFuzzer over every lookup (needs clang) |
-| `make size-report` | Bytes of the compiled-in data |
+| Linux | The main platform, tested with every change |
+| Windows, macOS | The Makefile has support for them, but it has not been tried |
+
+## Working on Locale
+
+Locale needs [CUtil](https://github.com/Ghoti-io/cutil), for its memory
+allocator, and [Chron](https://github.com/Ghoti-io/chron), whose date formatter
+it supplies with names. The tests also need
+[Unicode](https://github.com/Ghoti-io/unicode) and
+[GoogleTest](https://github.com/google/googletest). The suite installs the
+Ghoti.io libraries for you.
+
+From the directory that holds `suite/` and `libs/`, after a local install:
+
+```bash
+export PKG_CONFIG_PATH="$PWD/.local/share/pkgconfig"
+libs/locale/tools/cldr/fetch.sh    # once: downloads the CLDR files the tests use
+make -C libs/locale test PREFIX="$PWD/.local"
+```
+
+Building the library needs no download, because the finished tables are in the
+repository.
+
+| Command | What it does |
+| --- | --- |
+| `make test` | Runs the tests, and checks the tables against the CLDR files |
+| `make test-asan` | Runs the tests with memory and undefined-behavior checks |
+| `make check-oracle-icu` | Compares the data with ICU's (needs containers) |
+| `make gen-cldr-tables` | Rebuilds the tables from the CLDR files |
+| `make size-report` | Shows how large each table is |
+| `make help` | Lists everything else |
 
 ## License
 
-LGPL-3.0-only for the code. `COPYING` holds the GPL-3.0 and `COPYING.LESSER`
-the LGPL-3.0 that is written as additional permissions on top of it. The data
-is CLDR's, under the Unicode License V3; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions are not being
-accepted at this time; `CONTRIBUTING.md` says why. `SECURITY.md` says how to
-report a vulnerability.
+LGPL-3.0-only for the code. See [COPYING.LESSER](COPYING.LESSER) for the
+license, and [COPYING](COPYING) for the GPL text it is written as additional
+permissions on top of. The data is CLDR's, under the Unicode License V3; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Contributions are not being accepted at this time; see
+[CONTRIBUTING.md](CONTRIBUTING.md) for what is useful instead.
+[SECURITY.md](SECURITY.md) says how to report a vulnerability.
