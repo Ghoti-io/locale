@@ -475,7 +475,8 @@ ORACLE_DIR := $(BUILD_DIR)/oracle
 check-oracle-icu: $(APP_DIR)/$(STATIC_TARGET) test-deps-present cldr-present ## Compare the compiled-in data with ICU's
 	@mkdir -p $(ORACLE_DIR)
 	$(CC) $(CFLAGS) $(INCLUDE) -o $(ORACLE_DIR)/gloc_dump tools/oracle/gloc_dump.c $(SELF_LIBRARY) $(DEP_LIBS) $(LDFLAGS)
-	LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(ORACLE_DIR)/gloc_dump > $(ORACLE_DIR)/library.txt
+	tools/oracle/run_icu.sh $(ORACLE_DIR) zones
+	LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(ORACLE_DIR)/gloc_dump $(ORACLE_DIR)/icu_zones.txt > $(ORACLE_DIR)/library.txt
 	$(CC) $(CFLAGS) $(INCLUDE) $(TEST_DEP_CFLAGS) -o $(ORACLE_DIR)/gloc_collate tools/oracle/gloc_collate.c $(SELF_LIBRARY) $(TEST_DEP_LIBS) $(DEP_LIBS) $(LDFLAGS)
 	LD_LIBRARY_PATH="$(TEST_LD_PATH)" $(ORACLE_DIR)/gloc_collate > $(ORACLE_DIR)/pairs.txt
 	python3 tools/oracle/collation_questions.py $(CLDR_DIR)/cldr-common-$(CLDR_RELEASE).zip 300000 >> $(ORACLE_DIR)/pairs.txt

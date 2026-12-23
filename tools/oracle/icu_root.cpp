@@ -307,7 +307,40 @@ static std::string metazone(const std::string & zone) {
   return out;
 }
 
+/*
+ * standard.<zone> or daylight.<zone>: the English name at the same instant.
+ * The zone's own name is asked for by the identifier ICU holds it under.
+ */
+static std::string zone_name(const std::string & rest) {
+  UErrorCode status = U_ZERO_ERROR;
+  std::unique_ptr<icu::TimeZoneNames> names(
+      icu::TimeZoneNames::createInstance(icu::Locale::getEnglish(), status));
+  const bool daylight = rest.substr(0, rest.find('.')) == "daylight";
+  UnicodeString id;
+  icu::TimeZone::getCanonicalID(
+      UnicodeString::fromUTF8(rest.substr(rest.find('.') + 1)), id, status);
+  UnicodeString name;
+  names->getDisplayName(id,
+      daylight ? UTZNM_LONG_DAYLIGHT : UTZNM_LONG_STANDARD, 1767225600000.0,
+      name);
+  std::string out;
+  if (U_FAILURE(status)) return "(error)";
+  if (!name.isBogus()) name.toUTF8String(out);
+  return out;
+}
+
 int main(int argc, char ** argv) {
+  if (argc == 2 && std::string(argv[1]) == "zones") {
+    /* Every zone and link of ICU's own database. */
+    UErrorCode status = U_ZERO_ERROR;
+    std::unique_ptr<icu::StringEnumeration> all(
+        icu::TimeZone::createEnumeration(status));
+    for (const char * id; U_SUCCESS(status)
+        && (id = all->next(nullptr, status)) != nullptr;) {
+      std::cout << id << '\n';
+    }
+    return U_FAILURE(status) ? 2 : 0;
+  }
   if (argc != 2) return 2;
   std::ifstream in(argv[1]);
   std::string l;
@@ -354,6 +387,9 @@ int main(int argc, char ** argv) {
     }
     else if (kind == "metazone") {
       value = metazone(rest);
+    }
+    else if (kind == "zonename") {
+      value = zone_name(rest);
     }
     std::cout << key << '\t' << value << '\n';
   }

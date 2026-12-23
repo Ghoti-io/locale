@@ -11,7 +11,7 @@ It is written in C17, works from C++, and is part of the
 > **This library is at an early stage.** It holds the tables that cover every
 > language and region, but the names and formats of only one locale: CLDR's
 > language-neutral "root". There are no month names in French or number formats
-> for Germany yet.
+> for Germany yet. The one exception is the names of time zones, in English.
 
 ## A first look
 
@@ -92,6 +92,12 @@ For every language and region:
 | Look up a fact about a language, region, script or currency | [`tables.h`](include/ghoti.io/locale/tables.h) | `gloc_table_find()` |
 | Get the digits of a writing system, such as Arabic or Thai | [`numbers.h`](include/ghoti.io/locale/numbers.h) | `gloc_numbering_system_find()` |
 
+In English only:
+
+| I want to... | Header | Start with |
+| --- | --- | --- |
+| Name a time zone, such as "Eastern Daylight Time" | [`zone_names.h`](include/ghoti.io/locale/zone_names.h) | `gloc_english_zone_name()` |
+
 For the root locale only:
 
 | I want to... | Header | Start with |
@@ -149,7 +155,8 @@ some of the root locale's values.
   underscores: `en_US`, not `en-US`. A value may hold several facts, and the
   comment beside each table in `tables.h` says how it is laid out.
 - **Names and patterns are UTF-16.** They come as a pointer and a length
-  (`GLOC_String`), with no zero at the end.
+  (`GLOC_String`), with no zero at the end. The names of time zones are ordinary
+  UTF-8 strings.
 - **This library holds data; others apply it.**
   [Unicode](https://github.com/Ghoti-io/unicode) sorts, and
   [Chron](https://github.com/Ghoti-io/chron) prints dates.

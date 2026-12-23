@@ -46,6 +46,17 @@ def empty_und(key, mine, icu):
     return key.startswith("likely.und") and mine == "und" + icu
 
 
+# Identifiers ICU has of its own, from the early days of Java. They are in no
+# release of the IANA database, and CLDR lists none of them.
+JAVA_ZONES = set("""ACT AET AGT ART AST BET BST CAT CNT CST CTT EAT ECT IET IST
+JST MIT NET NST PLT PNT PRT PST SST VST""".split())
+
+
+def java_zone(key, mine, icu):
+    return (key.startswith("zonename.") and key.split(".")[2] in JAVA_ZONES
+            and mine == "")
+
+
 # (name, predicate over (key, library value, ICU value), reason)
 EXPLAINED = [
     ("week", lambda key, mine, icu: key in (
@@ -56,6 +67,8 @@ EXPLAINED = [
      "ICU canonicalizes a deprecated language before it adds subtags; the "
      "table is CLDR's entries as written"),
     ("und", empty_und, "ICU's spelling of an undetermined language"),
+    ("java", java_zone,
+     "ICU names its own three-letter identifiers, which are not IANA's"),
 ]
 
 

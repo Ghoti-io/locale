@@ -217,7 +217,31 @@ static void table(const char * prefix, GLOC_Table t) {
   }
 }
 
-int main(void) {
+/* The English names of the zones in a list, one identifier a line. */
+static int zone_names(const char * path) {
+  char id[256];
+  FILE * in = fopen(path, "r");
+  if (in == NULL) {
+    fprintf(stderr, "gloc_dump: no %s\n", path);
+    return 1;
+  }
+  while (fgets(id, sizeof id, in) != NULL) {
+    id[strcspn(id, "\n")] = '\0';
+    for (int season = 0; season < 2; season++) {
+      const char * name = gloc_english_zone_name(id, season != 0);
+      printf("zonename.%s.%s\t%s\n", season ? "daylight" : "standard", id,
+          name != NULL ? name : "");
+    }
+  }
+  fclose(in);
+  return 0;
+}
+
+int main(int argc, char ** argv) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: gloc_dump <list of time zones>\n");
+    return 2;
+  }
   numbers();
   lists();
   dates();
@@ -230,5 +254,5 @@ int main(void) {
   table("cardinal", GLOC_TABLE_PLURAL_CARDINAL);
   table("ordinal", GLOC_TABLE_PLURAL_ORDINAL);
   table("metazone", GLOC_TABLE_METAZONE);
-  return 0;
+  return zone_names(argv[1]);
 }

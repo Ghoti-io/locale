@@ -73,6 +73,7 @@
 #define gloc_root_collation GHOTIIO_LOCALE(gloc_root_collation)
 #define gloc_root_date_data GHOTIIO_LOCALE(gloc_root_date_data)
 #define gloc_root_date_names GHOTIIO_LOCALE(gloc_root_date_names)
+#define gloc_english_zone_name GHOTIIO_LOCALE(gloc_english_zone_name)
 #define gloc_table_name GHOTIIO_LOCALE(gloc_table_name)
 #define gloc_table_count GHOTIIO_LOCALE(gloc_table_count)
 #define gloc_table_at GHOTIIO_LOCALE(gloc_table_at)
@@ -89,8 +90,12 @@
 #define gloc_data_dates GHOTIIO_LOCALE(gloc_data_dates)
 #define gloc_data_table_pool GHOTIIO_LOCALE(gloc_data_table_pool)
 #define gloc_data_tables GHOTIIO_LOCALE(gloc_data_tables)
+#define gloc_data_zone_name_pool GHOTIIO_LOCALE(gloc_data_zone_name_pool)
+#define gloc_data_zone_names GHOTIIO_LOCALE(gloc_data_zone_names)
+#define gloc_data_zone_names_count GHOTIIO_LOCALE(gloc_data_zone_names_count)
 #define GlocEntry GHOTIIO_LOCALE(GlocEntry)
 #define GlocTableInfo GHOTIIO_LOCALE(GlocTableInfo)
+#define GlocZoneName GHOTIIO_LOCALE(GlocZoneName)
 
 /// @endcond
 

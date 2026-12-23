@@ -47,6 +47,16 @@ typedef struct {
   size_t count;
 } GlocTableInfo;
 
+/**
+ * One zone's English names, as offsets in their pool. A name that CLDR does not
+ * give is offset 0, the empty string.
+ */
+typedef struct {
+  uint16_t id;
+  uint16_t standard;
+  uint16_t daylight;
+} GlocZoneName;
+
 extern const GLOC_NumberData gloc_data_numbers[];
 extern const size_t gloc_data_numbers_count;
 extern const char gloc_data_default_numbering_system[];
@@ -58,5 +68,8 @@ extern const GLOC_String gloc_data_list_separator;
 extern const GLOC_DateData gloc_data_dates;
 extern const char gloc_data_table_pool[];
 extern const GlocTableInfo gloc_data_tables[];
+extern const char gloc_data_zone_name_pool[];
+extern const GlocZoneName gloc_data_zone_names[];
+extern const size_t gloc_data_zone_names_count;
 
 #endif // GHOTI_IO_GLOC_SRC_DATA_DATA_INTERNAL_H

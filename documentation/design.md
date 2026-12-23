@@ -45,7 +45,7 @@ the caller hands them over. The tests link `unicode` to read it, which is
 | LO-5 | Collation tables and service | The root table is built (section 3.5); the tailorings and the service are planned (section 7.2) |
 | LO-6 | Number formatting service | Root symbols, patterns, numbering systems and grouping built; compact forms, currencies, units, ranges and every locale planned (section 7.1) |
 | LO-7 | Plural rules and ranges | Planned; the rules are carried as text |
-| LO-8 | Date and time formatting service | Root Gregorian names and patterns built, and given to `chron`'s formatter; other calendars, zone names, skeleton matching and every locale planned (section 7.3) |
+| LO-8 | Date and time formatting service | Root Gregorian names and patterns built, and given to `chron`'s formatter; the long names of zones in English built (section 3.6); other calendars, every other form of zone name, skeleton matching and every locale planned (section 7.3) |
 | LO-9 | List patterns | Root patterns built; joining, as typed parts, and every locale planned |
 | LO-10 | Relative-time data and formatting | Planned |
 | LO-11 | Duration formatting data | Planned |
@@ -95,7 +95,8 @@ The output is committed, so a build needs neither the network nor Python.
 ### 3.3 Data shapes
 
 Text is UTF-16 (`GLOC_String`: code units and a length, with a terminator
-beyond the length), because the first consumer formats in UTF-16. Every string
+beyond the length), because the first consumer formats in UTF-16. The English
+zone names are the exception, with their reason in section 3.6. Every string
 is well-formed. Patterns are LDML patterns, unchanged. Table keys and values
 are ASCII.
 
@@ -174,6 +175,41 @@ because the format is little-endian on every machine.
 The table is 704,708 bytes. Opening it checks every one, which took 0.32 ms on
 an x86-64 machine: a caller opens it once and keeps the result.
 
+### 3.6 The English names of time zones
+
+`gloc_english_zone_name` answers "Eastern Daylight Time" for `America/New_York`.
+ECMA-262 leaves the name that `Date.prototype.toString` writes to the
+implementation, and every browser writes CLDR's long name in the user's
+language. An engine that carries no locale but root still has to write
+something there, and the English name is what programs that read the text expect.
+So this one table of English is compiled in, ahead of the packs. When packs
+exist, a zone's name in a locale is a lookup in its data, and this call stays
+as the one that needs no pack.
+
+- **The metazone is the one in use now**, the use CLDR gives no end, and not the
+  one of an instant. V8, SpiderMonkey and JavaScriptCore were each asked for
+  598 zones at 19 instants from 1870 to 2050, and in none does the name follow
+  the instant. UTS 35 would have it follow; a formatter with a zone name in its
+  pattern (section 7.3) needs the instant and reads `GLOC_TABLE_METAZONE`.
+- **A name of the zone's own comes first**, for each season apart: CLDR names
+  London's summer itself and leaves its winter to the metazone GMT.
+- **The season is "clocks ahead", as CLDR means it.** The time zone database marks
+  Ireland's winter as daylight saving, with a negative offset, and Morocco's
+  Ramadan; CLDR's names suppose the opposite. Passing the
+  database's flag would name an Irish summer "Greenwich Mean Time". The
+  parameter is therefore named for the season and not for the flag.
+- **No name is NULL**, and no name is made up: CLDR's fallback for a zone without
+  one is its offset, which the caller has and the library does not.
+- **Links** are those of CLDR's BCP 47 table, which lists each with the zone it
+  stands for. A test holds them to `chron`'s embedded database: a link has a name if its
+  target has one.
+- **UTF-8**, terminated, because it goes into `chron`'s writer, whose text is UTF-8.
+  The generator refuses a name of more than 128 bytes or with a parenthesis left
+  over, which that writer would refuse later.
+
+563 identifiers have a name. The table is 16,767 bytes: 13,389 of identifiers
+and names, each once, and three 16-bit offsets for an identifier.
+
 ## 4. Testing
 
 - Unit tests hold values written from the CLDR files, so that a generator
@@ -182,7 +218,8 @@ an x86-64 machine: a caller opens it once and keeps the result.
 - `make check-oracle-icu` compares the compiled-in data with ICU 78.3, which
   carries CLDR 48.0: number symbols and patterns, numbering system digits,
   list joining, date names and patterns, likely subtags, week data, currency
-  digits, plural categories and metazones. Every difference is either fixed or
+  digits, plural categories and metazones, and the English names of every zone
+  and link ICU knows (638) for both seasons. Every difference is either fixed or
   named in `tools/oracle/compare.py` with its reason.
 - The root collation table passes CLDR's `CollationTest_CLDR_NON_IGNORABLE` and
   `CollationTest_CLDR_SHIFTED` (206,298 and 227,809 strings) in every
@@ -215,7 +252,7 @@ and likely-subtags test files (LO-3), the plural samples (LO-7), and CLDR's date
 
 ## 5. Size
 
-Only root and the core tables are compiled in. `make size-report` prints what
+Only root, the core tables and the English zone names are compiled in. `make size-report` prints what
 they cost. Budgets are set from measurements once packs exist, and a gate then
 holds each published figure.
 
@@ -320,7 +357,8 @@ What it does not answer, and why:
 
 - **Noon, midnight and the parts of a day.** Root has no words for them; `chron`
   then writes AM or PM, as UTS 35 says.
-- **Zone names.** They are not generated yet, so a zone is written as its offset.
+- **Zone names.** Root has none, so a zone is written as its offset. The English
+  names of section 3.6 are not root's and are not given for them.
 - **The zero offset's own form.** CLDR's `gmtZeroFormat` is in `GLOC_DateData`,
   but ICU has written `GMT+0` and `GMT+00:00` since CLDR 48, whose UTS 35 gives
   those in its table of zone letters.

@@ -281,6 +281,12 @@ def c_str(text):
     return '"' + "".join(out) + '"'
 
 
+def pool_bytes(name, pool):
+    """A pool as numbers: a literal over 4,095 bytes is not portable C."""
+    return "const char %s[] = {\n%s};\n\n" % (name, wrap(
+        (str(b if b < 128 else b - 256) for b in pool), 16))
+
+
 def header(release, includes):
     return (LICENSE % release) + "\n#include <ghoti.io/locale/macros.h>\n\n" \
         + "".join('#include %s\n' % i for i in includes) + "\n"
@@ -606,6 +612,112 @@ def gen_dates(cldr, root, hour_preferred):
 
 
 # --------------------------------------------------------------------------
+# English zone names
+# --------------------------------------------------------------------------
+
+# chron's writer of a date takes a zone name of at most this many bytes, with
+# its parentheses balanced. A name that is not so is found here and not there.
+ZONE_NAME_BYTES = 128
+
+
+def zone_name(text, what):
+    if text != text.strip() or not text.isprintable():
+        raise GenError("zone name with a space or a control: " + what)
+    if len(text.encode("utf-8")) > ZONE_NAME_BYTES:
+        raise GenError("zone name too long: " + what)
+    depth = 0
+    for ch in text:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        if depth < 0:
+            break
+    if depth != 0:
+        raise GenError("zone name with a parenthesis left over: " + what)
+    return text
+
+
+def english_zone_names(cldr):
+    """[(IANA identifier, standard name or None, daylight name or None)].
+
+    A name is the zone's own where CLDR gives one, and otherwise that of the
+    metazone the zone uses now, which is the use with no end. The two are asked
+    for each name apart: London has a daylight name of its own and takes its
+    standard one from the metazone. Identifiers are those of the BCP 47 table,
+    which lists every link with the zone it stands for; the zone is the first.
+    """
+    names = need(cldr.xml("common/main/en.xml").find("dates/timeZoneNames"),
+                 "English zone names")
+
+    def long_names(tag):
+        table = {}
+        for el in names.findall(tag):
+            for block in el.findall("long"):
+                for name in block:
+                    if name.tag not in ("generic", "standard", "daylight") \
+                            or name.get("alt"):
+                        raise GenError("English zone name of another kind")
+                    unique(table, (el.get("type"), name.tag), zone_name(
+                        need(name.text, el.get("type")), el.get("type")),
+                        "zone names")
+        return table
+
+    own, shared = long_names("zone"), long_names("metazone")
+    current = {}
+    for zone in cldr.xml("common/supplemental/metaZones.xml").findall(
+            "metaZones/metazoneInfo/timezone"):
+        now = [use.get("mzone") for use in zone.findall("usesMetazone")
+               if use.get("to") is None]
+        if len(now) > 1:
+            raise GenError("two metazones at once: " + zone.get("type"))
+        unique(current, zone.get("type"), now[0] if now else None,
+               "metazone in use")
+
+    found = {}
+    listed = set()
+    for el in cldr.xml("common/bcp47/timezone.xml").iter("type"):
+        identifiers = words(el.get("alias"))
+        if not identifiers:
+            continue
+        zone = identifiers[0]
+        listed.add(zone)
+        pair = tuple(own.get((zone, season),
+                             shared.get((current.get(zone), season)))
+                     for season in ("standard", "daylight"))
+        if pair == (None, None):
+            continue
+        for identifier in identifiers:
+            unique(found, identifier, pair, "zone")
+    lost = {z for z, _ in own} | set(current)
+    if not lost <= listed:
+        raise GenError("zones the BCP 47 table does not list first: %s"
+                       % sorted(lost - listed))
+    return [(z,) + found[z] for z in sorted(found)]
+
+
+def gen_zone_names(cldr):
+    """Three 16-bit offsets a zone into one pool of terminated strings, whose
+    offset 0 is the empty string and stands for a name that is not there."""
+    pool = bytearray(b"\0")
+    seen = {None: 0}
+
+    def add(text):
+        if text not in seen:
+            seen[text] = len(pool)
+            pool.extend(text.encode("utf-8") + b"\0")
+        return seen[text]
+
+    rows = [tuple(add(text) for text in row)
+            for row in english_zone_names(cldr)]
+    if len(pool) > 0xFFFF:
+        raise GenError("the zone names no longer fit 16-bit offsets")
+    out = header(cldr.release, ['"../data_internal.h"'])
+    out += pool_bytes("gloc_data_zone_name_pool", pool)
+    out += "const GlocZoneName gloc_data_zone_names[] = {\n%s};\n\n" % wrap(
+        ("{%d, %d, %d}" % row for row in rows), 4)
+    out += "const size_t gloc_data_zone_names_count = %d;\n" % len(rows)
+    return out
+
+
+# --------------------------------------------------------------------------
 # Core tables
 # --------------------------------------------------------------------------
 
@@ -819,8 +931,7 @@ def gen_tables(cldr, tables):
         infos += "  {%s, %s, %d},\n" % (c_str(name), name, len(rows))
     out = header(cldr.release, ['<ghoti.io/locale/tables.h>',
                                 '"../data_internal.h"'])
-    out += "const char gloc_data_table_pool[] = {\n%s};\n\n" % wrap(
-        (str(b if b < 128 else b - 256) for b in pool), 16)
+    out += pool_bytes("gloc_data_table_pool", pool)
     out += body
     out += "const GlocTableInfo gloc_data_tables[] = {\n" + infos + "};\n"
     return out
@@ -882,6 +993,7 @@ def main(argv):
         "dates_data.c": gen_dates(cldr, root, hour),
         "tables_data.c": gen_tables(cldr, tables),
         "collation_data.c": gen_collation_table(cldr),
+        "zone_names_data.c": gen_zone_names(cldr),
     }
     os.makedirs(args.out, exist_ok=True)
     for name, text in outputs.items():

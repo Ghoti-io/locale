@@ -39,5 +39,6 @@
 #include <ghoti.io/locale/lists.h>
 #include <ghoti.io/locale/numbers.h>
 #include <ghoti.io/locale/tables.h>
+#include <ghoti.io/locale/zone_names.h>
 
 #endif // GHOTI_IO_GLOC_LOCALE_H
