@@ -146,6 +146,28 @@ typedef struct GLOC_DateData {
  */
 GLOC_API const GLOC_DateData * gloc_root_date_data(const char * calendar);
 
+/** @brief The three patterns ECMA-402 gives a locale with default options, for
+ *  the Gregorian calendar: numeric year, month and day; hour, minute and
+ *  second; and the two together. */
+typedef struct GLOC_DefaultDatePatterns {
+  GLOC_String date;
+  GLOC_String time;
+  GLOC_String date_time;
+} GLOC_DefaultDatePatterns;
+
+/**
+ * @brief The default patterns of "en", which are the United States'.
+ *
+ * It is what a browser set to American English writes for a date, and what Node
+ * writes when no locale is chosen: "1/2/2025", "3:04:05 PM" and
+ * "1/2/2025, 3:04:05 PM". The space before the day period is U+0020, CLDR's
+ * "ascii" alternate, as the browsers ship it. The names the patterns need, "AM"
+ * and "PM", are those of gloc_root_date_names().
+ *
+ * @return The patterns; static, and never NULL.
+ */
+GLOC_API const GLOC_DefaultDatePatterns * gloc_english_default_date_patterns(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -36,3 +36,7 @@ const GLOC_DateData * gloc_root_date_data(const char * calendar) {
   }
   return &gloc_data_dates;
 }
+
+const GLOC_DefaultDatePatterns * gloc_english_default_date_patterns(void) {
+  return &gloc_data_english_date_patterns;
+}

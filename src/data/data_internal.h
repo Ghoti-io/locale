@@ -66,6 +66,7 @@ extern const GLOC_ListPatterns gloc_data_lists[GLOC_LIST_TYPE_COUNT]
     [GLOC_LIST_STYLE_COUNT];
 extern const GLOC_String gloc_data_list_separator;
 extern const GLOC_DateData gloc_data_dates;
+extern const GLOC_DefaultDatePatterns gloc_data_english_date_patterns;
 extern const char gloc_data_table_pool[];
 extern const GlocTableInfo gloc_data_tables[];
 extern const char gloc_data_zone_name_pool[];

@@ -494,6 +494,53 @@ def patterns_by_length(root, pool, cal, group, length_tag, fmt_tag,
     return out
 
 
+def english_default_patterns(cldr, root):
+    """ECMA-402's default date, time and date-and-time patterns of "en" (the
+    United States' conventions), as the browsers write them.
+
+    The time is CLDR's "ascii" alternate, with a plain space before the day
+    period, which is what the browsers ship; the plain form has U+202F. The
+    day periods are written by root's names, so English's must be the same.
+    """
+    en = Ldml(cldr.xml("common/main/en.xml"))
+    cal = ["dates", "calendars", ("calendar", {"type": "gregorian"})]
+
+    def only(found, what):
+        if len(found) != 1:
+            raise GenError("English %s: %d of them" % (what, len(found)))
+        return need(found[0].text, "English " + what)
+
+    items = en.path(*cal, "dateTimeFormats", "availableFormats")
+
+    def available(skeleton, alt):
+        return only([i for i in items if i.tag == "dateFormatItem"
+                     and i.get("id") == skeleton and i.get("alt") == alt],
+                    "availableFormats " + skeleton)
+
+    date = available("yMd", None)
+    time = available("hms", "ascii")
+    short = en.path(*cal, "dateTimeFormats",
+                    ("dateTimeFormatLength", {"type": "short"}),
+                    "dateTimeFormat")
+    joined = only([p for p in short
+                   if p.tag == "pattern" and p.get("alt") is None],
+                  "short dateTimeFormat")
+    for key, word in (("am", "AM"), ("pm", "PM")):
+        period = en.path(*cal, "dayPeriods",
+                         ("dayPeriodContext", {"type": "format"}),
+                         ("dayPeriodWidth", {"type": "abbreviated"}))
+        mine = only([p for p in period if p.get("type") == key
+                     and p.get("alt") is None], "day period " + key)
+        item = need(root.path(*cal, "dayPeriods",
+                              ("dayPeriodContext", {"type": "format"}),
+                              ("dayPeriodWidth", {"type": "abbreviated"})),
+                    "root day periods")
+        theirs = need(root.child(item, "dayPeriod", {"type": key}), key)
+        if mine != word or root.resolve(theirs).text != word:
+            raise GenError("English and root day periods differ: " + key)
+    return date, time, joined.replace("{1}", date).replace("{0}", time)
+
+
 def gen_dates(cldr, root, hour_preferred):
     pool = Utf16Pool()
     cal = ["dates", "calendars", ("calendar", {"type": "gregorian"})]
@@ -598,6 +645,9 @@ def gen_dates(cldr, root, hour_preferred):
     body += "  %s,\n  intervals, %d,\n" % (
         pool.add(fallback), len(interval_items))
     body += "  %s,\n};\n" % ",\n  ".join(zones)
+    body += "\nconst GLOC_DefaultDatePatterns gloc_data_english_date_patterns" \
+        " = {\n  %s,\n};\n" % ",\n  ".join(
+            pool.add(p) for p in english_default_patterns(cldr, root))
 
     rows = "static const GLOC_SkeletonPattern available[] = {\n"
     for skeleton in sorted(available):

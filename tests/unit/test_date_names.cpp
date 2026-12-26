@@ -202,3 +202,19 @@ int main(int argc, char ** argv) {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+// The patterns a browser set to American English writes a date with, as Node does when no locale is chosen, over root's
+// names. A year before 1 is its year of the era, with no era beside it.
+TEST(EnglishDefaultPatterns, WriteADateAsAUnitedStatesBrowserDoes) {
+  const GLOC_DefaultDatePatterns * p = gloc_english_default_date_patterns();
+  ASSERT_NE(p, nullptr);
+  const auto text = [](const GLOC_String & s) { return std::u16string(s.units, s.units + s.length); };
+  EXPECT_EQ(text(p->date), u"M/d/y");
+  EXPECT_EQ(text(p->time), u"h:mm:ss a");
+  EXPECT_EQ(text(p->date_time), u"M/d/y, h:mm:ss a");
+  EXPECT_EQ(format(text(p->date_time), 1735787045000), u"1/2/2025, 3:04:05 AM");
+  EXPECT_EQ(format(text(p->date_time), 1735750800000), u"1/1/2025, 5:00:00 PM");
+  EXPECT_EQ(format(text(p->date), -62167219200000), u"1/1/1");  // the year 0, 1 BC
+  EXPECT_EQ(format(text(p->date), -62198755200000), u"1/1/2");  // the year before it
+}
+

@@ -210,6 +210,23 @@ as the one that needs no pack.
 563 identifiers have a name. The table is 16,767 bytes: 13,389 of identifiers
 and names, each once, and three 16-bit offsets for an identifier.
 
+### 3.7 The default date patterns of English
+
+`gloc_english_default_date_patterns` answers `M/d/y`, `h:mm:ss a` and the two
+joined by a comma. A script engine with no locale service writes a date with
+them: ECMA-402 leaves the locale of an unchosen one to the implementation, and
+the browsers and Node answer with the United States' conventions, not with the
+root locale's `y-MM-dd`. The three are compiled in ahead of the packs, as the
+English zone names are.
+
+They are CLDR's `en`: the available formats `yMd` and `hms`, and the short
+date-time format, which ECMA-402 takes where the month is a number. `hms` is
+taken from its `ascii` alternate, with U+0020 before the day period where the
+plain form has U+202F; Firefox, Chrome's engine and Node all write U+0020. The
+day periods are not copied: the generator stops if English's `AM` and `PM` are
+not root's.
+
+
 ## 4. Testing
 
 - Unit tests hold values written from the CLDR files, so that a generator
