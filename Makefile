@@ -392,6 +392,14 @@ SPACE := $(EMPTY) $(EMPTY)
 DEP_LIB_DIRS := $(subst $(SPACE),:,$(strip $(patsubst -L%,%,$(sort $(filter -L%,$(DEP_LIBS) $(TEST_DEP_LIBS))))))
 TEST_LD_PATH := $(APP_DIR):$(LIB_INSTALL_PATH)/$(SUITE)$(if $(DEP_LIB_DIRS),:$(DEP_LIB_DIRS))
 
+# clang accepts -Wstrict-aliasing and implements nothing, so under clang the
+# planted violation can never be reported and the gate would fail for a reason
+# that says nothing about the code. It is skipped there, by name, and only
+# there: the gcc build is the instrument.
+ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
+check-aliasing: ## Skipped under clang, which does not implement -Wstrict-aliasing
+	@printf 'check-aliasing: skipped under clang, which does not implement -Wstrict-aliasing; the gcc build is the gate\n'
+else
 check-aliasing: ## Fail if -Wstrict-aliasing is not armed at level 1
 	@mkdir -p $(BUILD_DIR)
 	@printf 'int gloc_alias_probe(float * f);\nint gloc_alias_probe(float * f) { int * i = (int *)f; *i = 7; return *i; }\n' > $(BUILD_DIR)/alias_probe.c
@@ -420,6 +428,7 @@ check-aliasing: ## Fail if -Wstrict-aliasing is not armed at level 1
 		printf 'check-aliasing: CFLAGS resolves to -Wstrict-aliasing=%s; only level 1 reports this probe.\n' "$$level" >&2; \
 	fi; \
 	exit 1
+endif
 
 check-stamps: ## Fail if a compile rule names no flags stamp, or a stamp omits a variable
 	@python3 tools/check-stamps.py
@@ -698,11 +707,18 @@ $(foreach pair,$(TEST_PAIRS),\
 
 ASAN_TEST_EXECUTABLES := $(addprefix $(ASAN_APP_DIR)/,$(addsuffix $(EXE_EXTENSION),$(TEST_NAMES)))
 ASAN_RUNTIME := $(shell $(CC) -print-file-name=libasan.so 2>/dev/null)
+# clang links its ASan runtime into each program, and preloading the file named
+# above (GCC's) beside it stops every one of them: under clang preload nothing.
+ifneq ($(findstring clang,$(shell $(CC) --version 2>/dev/null)),)
+ASAN_PRELOAD_RUNTIME :=
+else
+ASAN_PRELOAD_RUNTIME = $(ASAN_RUNTIME)
+endif
 
 test-asan: $(ASAN_TEST_EXECUTABLES) ## Build with ASan+UBSan and run the tests
 	@for test_exe in $(ASAN_TEST_EXECUTABLES); do \
 		printf '\n### ASan+UBSan %s ###\n\n' "$$(basename $$test_exe)"; \
-		LD_PRELOAD="$(ASAN_RUNTIME)$${LD_PRELOAD:+:$$LD_PRELOAD}" \
+		LD_PRELOAD="$(ASAN_PRELOAD_RUNTIME)$${LD_PRELOAD:+:$$LD_PRELOAD}" \
 		LD_LIBRARY_PATH="$(ASAN_APP_DIR):$(LIB_INSTALL_PATH)/$(SUITE)$(if $(DEP_LIB_DIRS),:$(DEP_LIB_DIRS))" \
 			$$test_exe --gtest_brief=1 || exit 1; \
 	done
