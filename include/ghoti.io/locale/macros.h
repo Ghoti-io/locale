@@ -111,6 +111,7 @@ extern "C" {
 #define GLOC_EXTERN
 #endif
 
+/** @brief Marks a function or object as part of the public API. */
 #if defined(_WIN32) || defined(__CYGWIN__)
 #ifdef GLOC_BUILD
 #define GLOC_API GLOC_EXTERN __declspec(dllexport)

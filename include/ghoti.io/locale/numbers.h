@@ -62,21 +62,21 @@ typedef struct GLOC_NumberData {
   GLOC_String decimal;           ///< Decimal separator.
   GLOC_String group;             ///< Grouping separator.
   GLOC_String list;              ///< Separator of a list of numbers.
-  GLOC_String percent_sign;
-  GLOC_String plus_sign;
-  GLOC_String minus_sign;
-  GLOC_String approximately_sign;
-  GLOC_String exponential;
-  GLOC_String superscripting_exponent;
-  GLOC_String per_mille;
-  GLOC_String infinity;
-  GLOC_String nan;
-  GLOC_String time_separator;
-  GLOC_String decimal_pattern;
-  GLOC_String percent_pattern;
-  GLOC_String scientific_pattern;
-  GLOC_String currency_pattern;
-  GLOC_String accounting_pattern;
+  GLOC_String percent_sign; ///< Percent sign.
+  GLOC_String plus_sign; ///< Plus sign.
+  GLOC_String minus_sign; ///< Minus sign.
+  GLOC_String approximately_sign; ///< Marks an approximate value.
+  GLOC_String exponential; ///< Exponent separator.
+  GLOC_String superscripting_exponent; ///< Precedes a superscript exponent.
+  GLOC_String per_mille; ///< Per mille sign.
+  GLOC_String infinity; ///< Infinity.
+  GLOC_String nan; ///< Not a number.
+  GLOC_String time_separator; ///< Separator in a time.
+  GLOC_String decimal_pattern; ///< CLDR pattern for a decimal number.
+  GLOC_String percent_pattern; ///< CLDR pattern for a percentage.
+  GLOC_String scientific_pattern; ///< CLDR pattern for scientific notation.
+  GLOC_String currency_pattern; ///< CLDR pattern for a currency amount.
+  GLOC_String accounting_pattern; ///< CLDR pattern for accounting.
   uint8_t primary_grouping;       ///< Digits in the group next to the point.
   uint8_t secondary_grouping;     ///< Digits in each group further left.
   uint8_t minimum_grouping_digits; ///< CLDR's minimumGroupingDigits.

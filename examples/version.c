@@ -37,6 +37,7 @@ static void print_ascii(const char * label, const GLOC_String * s) {
   putchar('\n');
 }
 
+/** @brief Print the versions and a few root values. */
 int main(void) {
   const GLOC_DataVersions * v = gloc_data_versions();
   printf("Ghoti.io Locale %s: CLDR %s, Unicode %s, tzdata %s\n",

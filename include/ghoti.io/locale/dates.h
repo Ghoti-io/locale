@@ -82,15 +82,15 @@ typedef enum {
 
 /** @brief One entry of availableFormats: a skeleton and its pattern. */
 typedef struct GLOC_SkeletonPattern {
-  const char * skeleton;
-  GLOC_String pattern;
+  const char * skeleton; ///< The skeleton, such as "yMMMd".
+  GLOC_String pattern; ///< The pattern it selects.
 } GLOC_SkeletonPattern;
 
 /** @brief One interval format: by skeleton and greatest differing field. */
 typedef struct GLOC_IntervalPattern {
-  const char * skeleton;
-  char greatest_difference;
-  GLOC_String pattern;
+  const char * skeleton; ///< The skeleton this entry is for.
+  char greatest_difference; ///< The pattern letter of that field.
+  GLOC_String pattern; ///< The pattern for both ends.
 } GLOC_IntervalPattern;
 
 /** @brief The root locale's data for one calendar. */
@@ -100,12 +100,12 @@ typedef struct GLOC_DateData {
 
   GLOC_String months[GLOC_CONTEXT_COUNT][3][12]; ///< January first.
   GLOC_String days[GLOC_CONTEXT_COUNT][GLOC_WIDTH_COUNT][7]; ///< Sunday first.
-  GLOC_String quarters[GLOC_CONTEXT_COUNT][3][4];
+  GLOC_String quarters[GLOC_CONTEXT_COUNT][3][4]; ///< First quarter first.
   GLOC_String day_periods[GLOC_CONTEXT_COUNT][3][2]; ///< AM, then PM.
   GLOC_String eras[3][2]; ///< Wide, abbreviated, narrow; before, then after.
 
-  GLOC_String date_formats[GLOC_FORMAT_LENGTH_COUNT];
-  GLOC_String time_formats[GLOC_FORMAT_LENGTH_COUNT];
+  GLOC_String date_formats[GLOC_FORMAT_LENGTH_COUNT]; ///< By GLOC_FormatLength.
+  GLOC_String time_formats[GLOC_FORMAT_LENGTH_COUNT]; ///< By GLOC_FormatLength.
   GLOC_String date_time_formats[GLOC_FORMAT_LENGTH_COUNT]; ///< {1} date.
 
   /**
@@ -119,23 +119,23 @@ typedef struct GLOC_DateData {
    * month and day; hour, minute and second; and the two together.
    */
   GLOC_String default_date_pattern;
-  GLOC_String default_time_pattern;
-  GLOC_String default_date_time_pattern;
+  GLOC_String default_time_pattern;      ///< Hour, minute and second.
+  GLOC_String default_date_time_pattern; ///< The two together.
 
   const GLOC_SkeletonPattern * available_formats; ///< Sorted by skeleton.
-  size_t available_format_count;
+  size_t available_format_count; ///< Entries in available_formats.
 
-  GLOC_String append_items[GLOC_APPEND_COUNT];
+  GLOC_String append_items[GLOC_APPEND_COUNT]; ///< By GLOC_AppendItem.
 
-  GLOC_String interval_fallback;
+  GLOC_String interval_fallback; ///< Joins the two ends of a range.
   const GLOC_IntervalPattern * intervals; ///< Sorted by skeleton, difference.
-  size_t interval_count;
+  size_t interval_count; ///< Entries in intervals.
 
   GLOC_String hour_format;     ///< Offset pattern, positive;negative.
   GLOC_String gmt_format;      ///< "GMT{0}".
   GLOC_String gmt_zero_format; ///< The name of a zero offset.
-  GLOC_String region_format;
-  GLOC_String fallback_format;
+  GLOC_String region_format; ///< Time zone name for a region.
+  GLOC_String fallback_format; ///< Time zone name with its city.
 } GLOC_DateData;
 
 /**
@@ -150,9 +150,9 @@ GLOC_API const GLOC_DateData * gloc_root_date_data(const char * calendar);
  *  the Gregorian calendar: numeric year, month and day; hour, minute and
  *  second; and the two together. */
 typedef struct GLOC_DefaultDatePatterns {
-  GLOC_String date;
-  GLOC_String time;
-  GLOC_String date_time;
+  GLOC_String date; ///< Numeric year, month and day.
+  GLOC_String time; ///< Hour, minute and second.
+  GLOC_String date_time; ///< The two together.
 } GLOC_DefaultDatePatterns;
 
 /**
